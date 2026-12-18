@@ -30,6 +30,7 @@ abstract class FrontendTestCase extends TestCase {
 
 		Functions\when( 'esc_url_raw' )->returnArg( 1 );
 		Functions\when( 'esc_url' )->returnArg( 1 );
+		Functions\when( 'wp_has_noncharacters' )->justReturn( false ); // Нужна WP_HTML_Tag_Processor::set_attribute().
 		Functions\when( 'esc_attr' )->alias(
 			static function ( $text ) {
 				return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', false );

@@ -84,6 +84,15 @@ final class FrontendLinkTokenizerTest extends FrontendTestCase {
 		);
 	}
 
+	public function test_oembed_links_are_not_masked(): void {
+		$frontend = $this->make_frontend();
+		$embed    = '<blockquote class="twitter-tweet"><p>Hi <a href="https://t.co/x">t.co/x</a></p>&mdash; <a href="https://twitter.com/u/status/1">Jan 1</a></blockquote>';
+		$marked   = $frontend->mark_embed_links( $embed );
+
+		$this->assertStringContainsString( '<a data-nel-skip href="https://twitter.com/u/status/1">', $marked );
+		$this->assertSame( $marked . ' <a href="https://example.test/goto/https://ext.com">x</a>', $this->filter( $marked . ' <a href="https://ext.com">x</a>' ) );
+	}
+
 	public function test_core_ugc_rel_in_comments_is_preserved(): void {
 		$out = $this->make_frontend()->filter( '<a href="https://ext.com" rel="nofollow ugc">t</a>' );
 

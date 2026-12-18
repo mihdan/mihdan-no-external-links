@@ -33,6 +33,11 @@ use WP_Post;
 class Frontend {
 
 	/**
+	 * Атрибут, которым помечаются ссылки, не подлежащие маскировке (например, в oEmbed).
+	 */
+	public const SKIP_ATTRIBUTE = 'data-nel-skip';
+
+	/**
 	 * The ID of this plugin.
 	 *
 	 * @since    4.0.0
@@ -102,6 +107,31 @@ class Frontend {
 	 */
 	public function setup_hooks(): void {
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
+		add_filter( 'embed_oembed_html', [ $this, 'mark_embed_links' ], 99 );
+	}
+
+	/**
+	 * Помечает ссылки в HTML oEmbed-вставки, чтобы filter() их не маскировал.
+	 *
+	 * Скрипты Twitter/X, Facebook, Instagram и др. читают href из этой разметки,
+	 * и замаскированные ссылки ломают вставку.
+	 *
+	 * @param string|false $html HTML вставки из фильтра embed_oembed_html.
+	 *
+	 * @return string|false Тот же HTML с атрибутом data-nel-skip у каждого <a>.
+	 */
+	public function mark_embed_links( $html ) {
+		if ( ! is_string( $html ) || '' === $html ) {
+			return $html;
+		}
+
+		$processor = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $processor->next_tag( 'A' ) ) {
+			$processor->set_attribute( self::SKIP_ATTRIBUTE, true );
+		}
+
+		return $processor->get_updated_html();
 	}
 
 	/**
@@ -282,7 +312,7 @@ class Frontend {
 			$open = null;
 			$href = $processor->get_attribute( 'href' );
 
-			if ( ! is_string( $href ) ) {
+			if ( ! is_string( $href ) || null !== $processor->get_attribute( self::SKIP_ATTRIBUTE ) ) {
 				continue;
 			}
 
