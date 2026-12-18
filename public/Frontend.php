@@ -356,6 +356,34 @@ class Frontend {
 	}
 
 	/**
+	 * Добавляет к атрибутам ссылки target="_blank" и rel="nofollow" по настройкам плагина.
+	 *
+	 * Существующие атрибуты не дублируются: target заменяется, а nofollow
+	 * дописывается к уже указанным значениям rel (noopener, noreferrer…).
+	 *
+	 * @param array<string, string|bool|null> $attributes Атрибуты ссылки без href.
+	 *
+	 * @return array<string, string|bool|null> Атрибуты с учётом настроек.
+	 */
+	private function merge_link_attributes( array $attributes ): array {
+		if ( $this->options->target_blank ) {
+			$attributes['target'] = '_blank';
+		}
+
+		if ( $this->options->nofollow ) {
+			$rel = preg_split( '/[\t\n\f\r ]+/', is_string( $attributes['rel'] ?? null ) ? $attributes['rel'] : '', -1, PREG_SPLIT_NO_EMPTY );
+
+			if ( ! in_array( 'nofollow', array_map( 'strtolower', $rel ), true ) ) {
+				$rel[] = 'nofollow';
+			}
+
+			$attributes['rel'] = implode( ' ', $rel );
+		}
+
+		return $attributes;
+	}
+
+	/**
 	 * Determines whether to mask a link or not.
 	 *
 	 * @since     4.0.0
@@ -433,7 +461,7 @@ class Frontend {
 		$url         = $matches[2];
 
 		unset( $attributes['href'] );
-		$attributes = $this->build_attributes( $attributes );
+		$attributes = $this->build_attributes( $this->merge_link_attributes( $attributes ) );
 
 		if ( 'all' !== $this->options->bot_targeting && ! in_array( $this->data->user_agent_name, $this->options->bots_selector, true ) ) {
 			$this->debug_info( 'User agent targeting does not match, not masking it.' );
@@ -453,7 +481,7 @@ class Frontend {
 
 		$separator = $wp_rewrite->using_permalinks() ? $this->options->separator . '/' : '?' . $this->options->separator . '=';
 		$blank     = $this->options->target_blank ? ' target="_blank"' : '';
-		$nofollow  = $this->options->nofollow ? ' rel="nofollow"' : '';
+		$attrs_out = '' !== $attributes ? ' ' . $attributes : '';
 
 		if ( $this->options->seo_hide ) {
 			// Get classes.
@@ -506,7 +534,7 @@ class Frontend {
 
 			$this->exclusion_list[] = $url;
 
-			return '<a' . $blank . $nofollow . ' href="' . esc_url( $url ) . '" ' . $attributes . '>' . $anchor_text . '</a>';
+			return '<a href="' . esc_url( $url ) . '"' . $attrs_out . '>' . $anchor_text . '</a>';
 		}
 
 		if ( 'no' !== $this->options->masking_type ) {
@@ -527,7 +555,7 @@ class Frontend {
 			return '<span class="waslinkname">' . $anchor_text . '</span> ^(<span class="waslinkurl">' . esc_html( $url ) . ')</span>';
 		}
 
-		$anchor = '<a' . $blank . $nofollow . ' href="' . esc_url( $url ) . '" ' . $attributes . '>' . $anchor_text . '</a>';
+		$anchor = '<a href="' . esc_url( $url ) . '"' . $attrs_out . '>' . $anchor_text . '</a>';
 
 		if ( $this->options->noindex_tag ) {
 			$anchor = '<noindex>' . $anchor . '</noindex>';

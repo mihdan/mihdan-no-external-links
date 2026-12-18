@@ -41,7 +41,7 @@ final class FrontendLinkTokenizerTest extends FrontendTestCase {
 		// Everything before the real link is byte-for-byte untouched.
 		$prefix = substr( $payload, 0, strpos( $payload, '<a href="http://example.com/">' ) );
 		$this->assertStringStartsWith( $prefix, $out );
-		$this->assertStringEndsWith( '<a href="https://example.test/goto/http://example.com/" >example</a>', $out );
+		$this->assertStringEndsWith( '<a href="https://example.test/goto/http://example.com/">example</a>', $out );
 	}
 
 	public function test_anchor_inside_attribute_value_is_not_rewritten(): void {
@@ -74,9 +74,19 @@ final class FrontendLinkTokenizerTest extends FrontendTestCase {
 		$this->assertStringContainsString( 'title="a&quot;b"', $out );
 	}
 
+	public function test_existing_target_and_rel_are_not_duplicated(): void {
+		$out = $this->make_frontend()->filter( '<a href="https://ext.com" target="_self" rel="noopener NOFOLLOW">t</a> <a rel="noopener noreferrer" href="https://two.com">u</a>' );
+
+		$this->assertSame(
+			'<a href="https://example.test/goto/https://ext.com" target="_blank" rel="noopener NOFOLLOW">t</a> '
+			. '<a href="https://example.test/goto/https://two.com" rel="noopener noreferrer nofollow" target="_blank">u</a>',
+			$out
+		);
+	}
+
 	public function test_regular_links_still_masked_with_attributes(): void {
 		$out = $this->filter( 'a <a class="c" href="https://ext.com" data-x=\'1\'>t</a> b <a href=https://two.com>u</a>' );
 
-		$this->assertSame( 'a <a href="https://example.test/goto/https://ext.com" class="c" data-x="1">t</a> b <a href="https://example.test/goto/https://two.com" >u</a>', $out );
+		$this->assertSame( 'a <a href="https://example.test/goto/https://ext.com" class="c" data-x="1">t</a> b <a href="https://example.test/goto/https://two.com">u</a>', $out );
 	}
 }
