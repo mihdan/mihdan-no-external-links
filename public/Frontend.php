@@ -218,13 +218,141 @@ class Frontend {
 			return $content;
 		}
 
-		$pattern = '/<a (.*?)href=[\"\'](.*?)[\"\'](.*?)>(.*?)<\/a>/si';
-
-		$content = preg_replace_callback( $pattern, [ $this, 'parser' ], $content, - 1, $count );
+		$content = $this->replace_links( (string) $content, $count );
 
 		$this->debug_info( $count . " replacements done.\nFilter returned: \n" . str_replace( '-->', '--&gt;', $content ) );
 
 		return $content;
+	}
+
+	/**
+	 * Находит настоящие теги <a> с href и прогоняет их через parser().
+	 *
+	 * Разбор делает WP_HTML_Tag_Processor по правилам HTML5, поэтому «<a»
+	 * внутри значений атрибутов, комментариев и raw-text элементов (script,
+	 * style, textarea…) ссылкой не считается. Незакрытая ссылка и всё после
+	 * незавершённого токена остаются как есть.
+	 *
+	 * @param string $content Исходный HTML.
+	 * @param int    $count   Сюда пишется количество обработанных ссылок.
+	 *
+	 * @return string HTML с обработанными ссылками.
+	 */
+	private function replace_links( string $content, &$count = 0 ): string {
+		$count  = 0;
+		$out    = '';
+		$copied = 0;
+		$open   = null;
+
+		$processor = new class( $content ) extends \WP_HTML_Tag_Processor {
+			/**
+			 * Возвращает положение текущего тега в исходном HTML.
+			 *
+			 * @return int[] [ смещение начала тега, длина тега в байтах ].
+			 */
+			public function get_tag_span(): array {
+				$this->set_bookmark( 'mihdan_nel' );
+				$span = $this->bookmarks['mihdan_nel'];
+
+				return [ $span->start, $span->length ];
+			}
+		};
+
+		while ( $processor->next_tag(
+			[
+				'tag_name'    => 'A',
+				'tag_closers' => 'visit',
+			]
+		) ) {
+			list( $start, $length ) = $processor->get_tag_span();
+
+			if ( $processor->is_tag_closer() ) {
+				if ( null !== $open ) {
+					$end    = $start + $length;
+					$anchor = substr( $content, $open[0], $end - $open[0] );
+					$inner  = substr( $content, $open[1], $start - $open[1] );
+					$out   .= substr( $content, $copied, $open[0] - $copied ) . $this->parser( [ $anchor, $open[2], $open[3], '', $inner ] );
+					$copied = $end;
+					$open   = null;
+					++$count;
+				}
+				continue;
+			}
+
+			$open = null;
+			$href = $processor->get_attribute( 'href' );
+
+			if ( ! is_string( $href ) ) {
+				continue;
+			}
+
+			$attributes = [];
+
+			foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+				if ( 'href' !== $name ) {
+					$attributes[ $name ] = $processor->get_attribute( $name );
+				}
+			}
+
+			$open = [ $start, $start + $length, $this->build_attributes( $attributes ), $href ];
+		}
+
+		return $out . substr( $content, $copied );
+	}
+
+	/**
+	 * Разбирает строку атрибутов так же, как это делает браузер.
+	 *
+	 * Нужна для mask_link()/parser(), которые принимают атрибуты строкой:
+	 * строка разбирается как тег <a ...>, всё после первого «>» вне кавычек
+	 * отбрасывается.
+	 *
+	 * @param string $attributes Сырая строка атрибутов (без имени тега и скобок).
+	 *
+	 * @return array<string, string|true> Имя атрибута в нижнем регистре => декодированное
+	 *                                    значение (true для атрибута без значения).
+	 */
+	private function parse_attributes( string $attributes ): array {
+		$processor = new \WP_HTML_Tag_Processor( '<a ' . $attributes . '>' );
+		$result    = [];
+
+		if ( ! $processor->next_tag() ) {
+			return $result;
+		}
+
+		foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+			$result[ $name ] = $processor->get_attribute( $name );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Собирает строку атрибутов с экранированными значениями в двойных кавычках.
+	 *
+	 * Атрибуты с невалидными именами отбрасываются, чтобы пересобранный тег
+	 * гарантированно разбирался браузером так же, как мы его собрали.
+	 *
+	 * @param array<string, string|bool|null> $attributes Имя => значение (true — атрибут без значения).
+	 *
+	 * @return string Атрибуты через пробел, например: title="x" class="y".
+	 */
+	private function build_attributes( array $attributes ): string {
+		$parts = [];
+
+		foreach ( $attributes as $name => $value ) {
+			if ( ! preg_match( '/^[a-z_:][a-z0-9_:.-]*$/i', (string) $name ) ) {
+				continue;
+			}
+
+			if ( true === $value ) {
+				$parts[] = $name;
+			} elseif ( is_string( $value ) ) {
+				$parts[] = $name . '="' . esc_attr( $value ) . '"';
+			}
+		}
+
+		return implode( ' ', $parts );
 	}
 
 	/**
@@ -245,10 +373,15 @@ class Frontend {
 		// phpcs:disable WordPress.PHP.DevelopmentFunctions.error_log_var_export
 		$this->debug_info( 'Parser called. Parsing argument {' . var_export( $matches, 1 ) . "}\nAgainst link {" . $href . "}\n " );
 
-		if ( preg_match( '/ rel=[\"\']exclude[\"\']/i', $anchor, $match ) ) {
+		$attributes = $this->parse_attributes( trim( $matches[1] ) . ' ' . trim( $matches[3] ) );
+
+		if ( isset( $attributes['rel'] ) && 'exclude' === strtolower( trim( (string) $attributes['rel'] ) ) ) {
 			$this->exclusion_list[] = $href;
 
-			return str_replace( $match[0], '', $anchor );
+			unset( $attributes['rel'], $attributes['href'] );
+			$attributes = $this->build_attributes( $attributes );
+
+			return '<a href="' . esc_attr( $href ) . '"' . ( '' !== $attributes ? ' ' . $attributes : '' ) . '>' . $matches[4] . '</a>';
 		}
 
 		if ( '' !== $this->options->inclusion_list ) {
@@ -296,8 +429,11 @@ class Frontend {
 
 		$anchor      = $matches[0];
 		$anchor_text = $matches[4];
-		$attributes  = trim( $matches[1] ) . ' ' . trim( $matches[3] );
+		$attributes  = $this->parse_attributes( trim( $matches[1] ) . ' ' . trim( $matches[3] ) );
 		$url         = $matches[2];
+
+		unset( $attributes['href'] );
+		$attributes = $this->build_attributes( $attributes );
 
 		if ( 'all' !== $this->options->bot_targeting && ! in_array( $this->data->user_agent_name, $this->options->bots_selector, true ) ) {
 			$this->debug_info( 'User agent targeting does not match, not masking it.' );
@@ -388,10 +524,10 @@ class Frontend {
 		}
 
 		if ( $this->options->links_to_text ) {
-			return '<span class="waslinkname">' . $anchor_text . '</span> ^(<span class="waslinkurl">' . $url . ')</span>';
+			return '<span class="waslinkname">' . $anchor_text . '</span> ^(<span class="waslinkurl">' . esc_html( $url ) . ')</span>';
 		}
 
-		$anchor = '<a' . $blank . $nofollow . ' href="' . $url . '" ' . $attributes . '>' . $anchor_text . '</a>';
+		$anchor = '<a' . $blank . $nofollow . ' href="' . esc_url( $url ) . '" ' . $attributes . '>' . $anchor_text . '</a>';
 
 		if ( $this->options->noindex_tag ) {
 			$anchor = '<noindex>' . $anchor . '</noindex>';
