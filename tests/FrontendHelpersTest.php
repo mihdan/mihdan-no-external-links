@@ -67,6 +67,33 @@ final class FrontendHelpersTest extends FrontendTestCase {
 			'keeps link utm'    => [ $utm, 'https://ext.com/?utm_source=own', 'https://ext.com/?utm_source=own&utm_medium=referral' ],		];
 	}
 
+	/**
+	 * @dataProvider robots_provider
+	 */
+	public function test_robots_txt_disallows_masked_links( bool $permalinks, string $home, string $input, string $expected ): void {
+		global $wp_rewrite;
+		$wp_rewrite = \Mockery::mock();
+		$wp_rewrite->shouldReceive( 'using_permalinks' )->andReturn( $permalinks );
+
+		Functions\when( 'home_url' )->justReturn( $home );
+		Functions\when( 'wp_parse_url' )->alias(
+			static fn( $url, $component = -1 ) => parse_url( (string) $url, $component )
+		);
+
+		$this->assertSame( $expected, $this->make_frontend()->robots_txt( $input ) );
+	}
+
+	public function robots_provider(): array {
+		$wp = "User-agent: *\nDisallow: /wp-admin/\n\nSitemap: https://e.test/wp-sitemap.xml\n";
+
+		return [
+			'permalinks'    => [ true, 'https://e.test', $wp, "User-agent: *\nDisallow: /goto/\nDisallow: /wp-admin/\n\nSitemap: https://e.test/wp-sitemap.xml\n" ],
+			'subdirectory'  => [ true, 'https://e.test/blog/', $wp, "User-agent: *\nDisallow: /blog/goto/\nDisallow: /wp-admin/\n\nSitemap: https://e.test/wp-sitemap.xml\n" ],
+			'query'         => [ false, 'https://e.test', $wp, "User-agent: *\nDisallow: /*?goto=\nDisallow: /wp-admin/\n\nSitemap: https://e.test/wp-sitemap.xml\n" ],
+			'no star group' => [ true, 'https://e.test', "User-agent: Yandex\nDisallow:\n", "User-agent: Yandex\nDisallow:\n\nUser-agent: *\nDisallow: /goto/\n" ],
+		];
+	}
+
 	public function test_textarea_to_array_empty_string(): void {
 		$frontend = $this->make_frontend();
 

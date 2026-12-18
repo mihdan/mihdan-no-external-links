@@ -113,6 +113,42 @@ class Frontend {
 		add_action( 'mnel_link', [ $this, 'the_link' ], 10, 2 );
 		add_filter( 'mnel_mask', [ $this, 'mask_html' ] );
 		add_shortcode( 'mnel_link', [ $this, 'link_shortcode' ] );
+
+		add_filter( 'robots_txt', [ $this, 'robots_txt' ], 20 );
+	}
+
+	/**
+	 * Добавляет в виртуальный robots.txt запрет на обход замаскированных ссылок.
+	 *
+	 * Правило вставляется в группу «User-agent: *» (или создаёт её), чтобы
+	 * поисковики не тратили краулинговый бюджет на /goto/-редиректы.
+	 *
+	 * @param string $output Содержимое robots.txt, сформированное WordPress.
+	 *
+	 * @return string robots.txt с правилом Disallow для ссылок плагина.
+	 */
+	public function robots_txt( $output ): string {
+		global $wp_rewrite;
+
+		$output = (string) $output;
+
+		if ( 'no' === $this->options->masking_type ) {
+			return $output;
+		}
+
+		$path = rtrim( (string) wp_parse_url( home_url(), PHP_URL_PATH ), '/' );
+		$rule = $wp_rewrite->using_permalinks()
+			? 'Disallow: ' . $path . '/' . $this->options->separator . '/'
+			: 'Disallow: ' . $path . '/*?' . $this->options->separator . '=';
+
+		if ( false !== strpos( $output, $rule ) ) {
+			return $output;
+		}
+
+		$count  = 0;
+		$output = (string) preg_replace( '/^User-agent:[ \t]*\*[ \t]*$/mi', '$0' . "\n" . $rule, $output, 1, $count );
+
+		return $count ? $output : rtrim( $output ) . "\n\nUser-agent: *\n" . $rule . "\n";
 	}
 
 	/**
