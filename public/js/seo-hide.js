@@ -14,7 +14,7 @@
 					link = decodeHTMLEntities( base64Decode( link ) );
 
                     if ( target && '_blank' === target ) {
-                        w.open( link );
+                        w.open( link, '_blank', 'noopener' );
                     } else {
                         d.location.href = link;
                     }

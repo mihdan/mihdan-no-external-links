@@ -356,25 +356,36 @@ class Frontend {
 	}
 
 	/**
-	 * Добавляет к атрибутам ссылки target="_blank" и rel="nofollow" по настройкам плагина.
+	 * Добавляет к атрибутам ссылки target="_blank", rel="noopener" и rel="nofollow" по настройкам плагина.
 	 *
-	 * Существующие атрибуты не дублируются: target заменяется, а nofollow
-	 * дописывается к уже указанным значениям rel (noopener, noreferrer…).
+	 * Существующие атрибуты не дублируются: target заменяется, а значения rel
+	 * дописываются к уже указанным (noreferrer, sponsored…). noopener ставится
+	 * вместе с target="_blank", чтобы открытая страница не получала window.opener.
 	 *
 	 * @param array<string, string|bool|null> $attributes Атрибуты ссылки без href.
 	 *
 	 * @return array<string, string|bool|null> Атрибуты с учётом настроек.
 	 */
 	private function merge_link_attributes( array $attributes ): array {
+		$add = [];
+
 		if ( $this->options->target_blank ) {
 			$attributes['target'] = '_blank';
+			$add[]                = 'noopener';
 		}
 
 		if ( $this->options->nofollow ) {
-			$rel = preg_split( '/[\t\n\f\r ]+/', is_string( $attributes['rel'] ?? null ) ? $attributes['rel'] : '', -1, PREG_SPLIT_NO_EMPTY );
+			$add[] = 'nofollow';
+		}
 
-			if ( ! in_array( 'nofollow', array_map( 'strtolower', $rel ), true ) ) {
-				$rel[] = 'nofollow';
+		if ( $add ) {
+			$rel   = preg_split( '/[\t\n\f\r ]+/', is_string( $attributes['rel'] ?? null ) ? $attributes['rel'] : '', -1, PREG_SPLIT_NO_EMPTY );
+			$lower = array_map( 'strtolower', $rel );
+
+			foreach ( $add as $token ) {
+				if ( ! in_array( $token, $lower, true ) ) {
+					$rel[] = $token;
+				}
 			}
 
 			$attributes['rel'] = implode( ' ', $rel );
