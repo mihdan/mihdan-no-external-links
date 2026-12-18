@@ -85,6 +85,7 @@ abstract class FrontendTestCase extends TestCase {
 			'inclusion_list'        => '',
 			'exclusion_list'        => '',
 			'skip_follow'           => false,
+			'skip_auth'             => false,
 			'mask_rss'              => true,
 			'mask_rss_comments'     => true,
 		];

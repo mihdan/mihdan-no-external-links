@@ -108,6 +108,74 @@ class Frontend {
 	public function setup_hooks(): void {
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
 		add_filter( 'embed_oembed_html', [ $this, 'mark_embed_links' ], 99 );
+
+		// Публичный API для шаблонов и редактора.
+		add_action( 'mnel_link', [ $this, 'the_link' ], 10, 2 );
+		add_filter( 'mnel_mask', [ $this, 'mask_html' ] );
+		add_shortcode( 'mnel_link', [ $this, 'link_shortcode' ] );
+	}
+
+	/**
+	 * Маскирует ссылки в произвольном HTML по текущим настройкам плагина.
+	 *
+	 * Используется фильтром mnel_mask: apply_filters( 'mnel_mask', $html ).
+	 *
+	 * @param string $html HTML со ссылками.
+	 *
+	 * @return string HTML с замаскированными ссылками (или исходный, если маскировка отключена для залогиненных).
+	 */
+	public function mask_html( $html ): string {
+		$html = (string) $html;
+
+		if ( $this->options->skip_auth && is_user_logged_in() ) {
+			return $html;
+		}
+
+		return $this->filter( $html );
+	}
+
+	/**
+	 * Собирает замаскированную ссылку.
+	 *
+	 * @param string $url  Адрес внешней ссылки.
+	 * @param string $html Уже безопасный HTML анкора; пусто — используется сам адрес.
+	 *
+	 * @return string HTML ссылки или пустая строка, если адрес некорректный.
+	 */
+	public function get_link( string $url, string $html = '' ): string {
+		$href = esc_url( $url );
+
+		if ( '' === $href ) {
+			return '';
+		}
+
+		return $this->mask_html( '<a href="' . $href . '">' . ( '' !== $html ? $html : esc_html( $url ) ) . '</a>' );
+	}
+
+	/**
+	 * Выводит замаскированную ссылку — обработчик do_action( 'mnel_link', $url, $text ).
+	 *
+	 * @param string $url  Адрес внешней ссылки.
+	 * @param string $text Текст ссылки (экранируется); пусто — используется сам адрес.
+	 *
+	 * @return void
+	 */
+	public function the_link( $url, $text = '' ): void {
+		echo $this->get_link( (string) $url, esc_html( (string) $text ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- собрано из esc_url()/esc_html().
+	}
+
+	/**
+	 * Шорткод [mnel_link url="https://…"]Текст[/mnel_link].
+	 *
+	 * @param array|string $atts    Атрибуты шорткода; нужен url.
+	 * @param string|null  $content Текст ссылки; допускается разметка, разрешённая wp_kses_post().
+	 *
+	 * @return string HTML замаскированной ссылки.
+	 */
+	public function link_shortcode( $atts, $content = null ): string {
+		$atts = shortcode_atts( [ 'url' => '' ], $atts, 'mnel_link' );
+
+		return $this->get_link( (string) $atts['url'], wp_kses_post( (string) $content ) );
 	}
 
 	/**

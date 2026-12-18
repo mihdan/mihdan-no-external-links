@@ -27,6 +27,7 @@ final class FrontendLifecycleTest extends FrontendTestCase {
 		Functions\when( 'wp_unslash' )->returnArg( 1 );
 		Functions\when( 'esc_url_raw' )->returnArg( 1 );
 		Functions\when( 'get_option' )->justReturn( 'https://example.test' );
+		Functions\when( 'add_shortcode' )->justReturn( true );
 
 		$frontend = new Frontend( 'mihdan-no-external-links', '5.2.1', $this->default_options() );
 
@@ -38,6 +39,12 @@ final class FrontendLifecycleTest extends FrontendTestCase {
 		Functions\expect( 'add_action' )
 			->once()
 			->with( 'wp_enqueue_scripts', Mockery::type( 'array' ) );
+		Functions\expect( 'add_action' )
+			->once()
+			->with( 'mnel_link', Mockery::type( 'array' ), 10, 2 );
+		Functions\expect( 'add_shortcode' )
+			->once()
+			->with( 'mnel_link', Mockery::type( 'array' ) );
 
 		$this->make_frontend()->setup_hooks();
 		$this->addToAssertionCount( 1 );

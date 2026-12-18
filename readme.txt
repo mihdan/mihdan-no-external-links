@@ -63,6 +63,14 @@ No External Links **does not** make any changes to your database, it just proces
 
 == Frequently Asked Questions ==
 
+= How do I mask a link in a theme template or in post content? =
+
+Use one of the public entry points. They respect all plugin settings (exclusions, bot targeting, masking type, etc.):
+
+* Template, print a masked link: `<?php do_action( 'mnel_link', 'https://example.com/', 'Link text' ); ?>`
+* Template, mask all links in any HTML: `<?php echo apply_filters( 'mnel_mask', $html ); ?>`
+* Editor shortcode: `[mnel_link url="https://example.com/"]Link text[/mnel_link]`
+
 = Where do I report security bugs found in this plugin? =
 
 Please report security vulnerabilities by email to:
