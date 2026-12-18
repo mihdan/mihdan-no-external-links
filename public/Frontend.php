@@ -1242,6 +1242,7 @@ class Frontend {
 	 */
 	public function show_redirect_page( $url ): void {
 		$url           = trim( $url );
+		$header_url    = $this->encode_header_url( $url );
 		$redirect_time = absint( $this->options->redirect_time );
 		$masking_type  = trim( $this->options->masking_type );
 
@@ -1250,22 +1251,22 @@ class Frontend {
 		// phpcs:disable WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( $url ) {
 			if ( '301' === $masking_type ) {
-				@header( 'Location: ' . $url, true, 301 );
+				@header( 'Location: ' . $header_url, true, 301 );
 				die;
 			}
 
 			if ( '302' === $masking_type ) {
-				@header( 'Location: ' . $url, true, 302 );
+				@header( 'Location: ' . $header_url, true, 302 );
 				die;
 			}
 
 			if ( '307' === $masking_type ) {
-				@header( 'Location: ' . $url, true, 307 );
+				@header( 'Location: ' . $header_url, true, 307 );
 				die;
 			}
 
 			if ( 'javascript' === $masking_type ) {
-				header( 'Refresh: ' . $redirect_time . '; url=' . $url );
+				header( 'Refresh: ' . $redirect_time . '; url=' . $header_url );
 			}
 
 			if ( $this->options->redirect_page > 0 ) {
@@ -1288,6 +1289,26 @@ class Frontend {
 		}
 
 		// phpcs:enable WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+
+	/**
+	 * Процент-кодирует байты URL вне печатного ASCII для HTTP-заголовков.
+	 *
+	 * Браузеры читают байты заголовка Refresh как Latin-1, поэтому UTF-8 символы
+	 * (например, апостроф ’) без кодирования превращаются в мусор.
+	 *
+	 * @param string $url URL для редиректа.
+	 *
+	 * @return string URL, безопасный для Location/Refresh.
+	 */
+	private function encode_header_url( string $url ): string {
+		return (string) preg_replace_callback(
+			'/[^\x21-\x7e]/',
+			static function ( array $m ): string {
+				return rawurlencode( $m[0] );
+			},
+			$url
+		);
 	}
 
 	/**

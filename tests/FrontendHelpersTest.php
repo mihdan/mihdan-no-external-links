@@ -25,6 +25,13 @@ final class FrontendHelpersTest extends FrontendTestCase {
 		$this->assertSame( [ 'a.com', 'b.com', 'c.com' ], $result );
 	}
 
+	public function test_encode_header_url_percent_encodes_non_ascii(): void {
+		$this->assertSame(
+			'https://www.google.com/search?q=test%E2%80%99test%20x',
+			$this->call_private( $this->make_frontend(), 'encode_header_url', [ 'https://www.google.com/search?q=test’test x' ] )
+		);
+	}
+
 	public function test_textarea_to_array_empty_string(): void {
 		$frontend = $this->make_frontend();
 
