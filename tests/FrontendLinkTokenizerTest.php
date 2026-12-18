@@ -84,6 +84,12 @@ final class FrontendLinkTokenizerTest extends FrontendTestCase {
 		);
 	}
 
+	public function test_core_ugc_rel_in_comments_is_preserved(): void {
+		$out = $this->make_frontend()->filter( '<a href="https://ext.com" rel="nofollow ugc">t</a>' );
+
+		$this->assertSame( '<a href="https://example.test/goto/https://ext.com" rel="nofollow ugc noopener" target="_blank">t</a>', $out );
+	}
+
 	public function test_regular_links_still_masked_with_attributes(): void {
 		$out = $this->filter( 'a <a class="c" href="https://ext.com" data-x=\'1\'>t</a> b <a href=https://two.com>u</a>' );
 
