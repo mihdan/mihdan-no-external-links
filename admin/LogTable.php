@@ -111,6 +111,12 @@ class LogTable extends WP_List_Table {
 				return esc_html( $item['user_agent'] );
 			case 'ip_address':
 				return esc_html( $item['ip_address'] );
+			case 'restricted':
+				if ( 'referrer' === ( $item['restricted'] ?? '' ) ) {
+					return esc_html__( 'Foreign referrer', $this->plugin_name );
+				}
+
+				return esc_html( (string) ( $item['restricted'] ?? '' ) );
 			case 'datetime':
 				return esc_html( $item['date'] );
 			default:
@@ -151,6 +157,7 @@ class LogTable extends WP_List_Table {
 			'referring_url' => __( 'Referring URL', $this->plugin_name ),
 			'user_agent'    => __( 'User Agent', $this->plugin_name ),
 			'ip_address'    => __( 'IP Address', $this->plugin_name ),
+			'restricted'    => __( 'Blocked', $this->plugin_name ),
 			'datetime'      => __( 'Date/Time', $this->plugin_name ),
 		];
 	}

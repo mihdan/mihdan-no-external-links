@@ -25,6 +25,7 @@ final class FrontendRedirectTest extends FrontendTestCase {
 	private function double(): Frontend {
 		return new class() extends Frontend {
 			public $logged;
+			public $restricted;
 			public $shown;
 			public $decoded = 'https://ext.com/page';
 			public $warned = false;
@@ -36,8 +37,9 @@ final class FrontendRedirectTest extends FrontendTestCase {
 				return $this->decoded;
 			}
 
-			public function add_log( $url ): void {
-				$this->logged = $url;
+			public function add_log( $url, string $restricted = '' ): void {
+				$this->logged     = $url;
+				$this->restricted = $restricted;
 			}
 
 			public function show_redirect_page( $url ): void {
@@ -143,6 +145,9 @@ final class FrontendRedirectTest extends FrontendTestCase {
 		$frontend->redirect( 'x' );
 
 		$this->assertTrue( $frontend->warned );
+		$this->assertSame( 'https://ext.com/page', $frontend->logged );
+		$this->assertSame( 'referrer', $frontend->restricted );
+		$this->assertNull( $frontend->shown );
 	}
 
 	public function test_redirect_does_not_warn_on_own_referrer(): void {

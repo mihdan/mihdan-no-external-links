@@ -672,15 +672,6 @@ class Frontend {
 			header( 'HTTP/1.1 200 OK', true );
 		}
 
-		// Checking for spammer attack, redirect should happen from your own website.
-		if ( $this->options->check_referrer ) {
-			$referer = wp_get_referer();
-
-			if ( $referer && 0 !== stripos( $referer, $this->data->site ) ) {
-				$this->show_referrer_warning();
-			}
-		}
-
 		$url = $this->decode_link( $url );
 
 		// Decoded value must be a valid http(s) URL, otherwise it can carry arbitrary HTML.
@@ -689,6 +680,18 @@ class Frontend {
 		if ( '' === $url ) {
 			wp_safe_redirect( home_url() );
 			exit;
+		}
+
+		// Checking for spammer attack, redirect should happen from your own website.
+		if ( $this->options->check_referrer ) {
+			$referer = wp_get_referer();
+
+			if ( $referer && 0 !== stripos( $referer, $this->data->site ) ) {
+				$this->add_log( $url, 'referrer' );
+				$this->show_referrer_warning();
+
+				return;
+			}
 		}
 
 		$this->add_log( $url );
@@ -1182,14 +1185,15 @@ class Frontend {
 	}
 
 	/**
-	 * Adds log record to database.
+	 * Записывает переход в лог.
 	 *
 	 * @since    4.0.0
 	 *
-	 * @param string $url Url.
+	 * @param string $url        URL назначения.
+	 * @param string $restricted Причина блокировки перехода (например, «referrer»); пусто — переход выполнен.
 	 *
 	 * @noinspection PhpUndefinedClassInspection*/
-	public function add_log( $url ): void {
+	public function add_log( $url, string $restricted = '' ): void {
 
 		global $wpdb;
 
@@ -1205,6 +1209,7 @@ class Frontend {
 				'user_agent'    => $this->data->user_agent,
 				'referring_url' => $this->data->referring_url,
 				'ip_address'    => $this->data->client_ip,
+				'restricted'    => '' !== $restricted ? $restricted : null,
 				'date'          => current_time( 'mysql' ),
 			]
 		);

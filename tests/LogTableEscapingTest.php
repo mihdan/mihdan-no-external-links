@@ -68,6 +68,7 @@ final class LogTableEscapingTest extends TestCase {
 			'referring_url' => [ 'referring_url', 'referring_url' ],
 			'user_agent'    => [ 'user_agent', 'user_agent' ],
 			'ip_address'    => [ 'ip_address', 'ip_address' ],
+			'restricted'    => [ 'restricted', 'restricted' ],
 			'datetime'      => [ 'datetime', 'date' ],
 		];
 	}
