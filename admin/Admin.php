@@ -755,6 +755,14 @@ class Admin {
 
 		register_setting(
 			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'referrer_warning_url',
+			[
+				'sanitize_callback' => 'esc_url_raw',
+			]
+		);
+
+		register_setting(
+			$this->plugin_name . '-settings-advanced',
 			$this->options_prefix . 'remove_all_links',
 			[
 				'sanitize_callback' => 'intval',
@@ -1710,6 +1718,19 @@ class Admin {
 					$this->plugin_name
 				)
 				?>
+			</p>
+			<label>
+				<?php esc_html_e( 'Redirect blocked visitors to', $this->plugin_name ); ?>
+				<input
+					type="url"
+					class="regular-text"
+					name="<?php echo esc_attr( $this->options_prefix . 'referrer_warning_url' ); ?>"
+					id="<?php echo esc_attr( $this->options_prefix . 'referrer_warning_url' ); ?>"
+					value="<?php echo esc_attr( $this->options->referrer_warning_url ); ?>"
+					placeholder="<?php echo esc_attr( get_home_url() ); ?>" />
+			</label>
+			<p class="description">
+				<?php esc_html_e( 'Leave empty to redirect to the home page of this site.', $this->plugin_name ); ?>
 			</p>
 			<br>
 			<label>

@@ -1243,8 +1243,10 @@ class Frontend {
 	 * Renders the referrer warning page.
 	 */
 	public function show_referrer_warning(): void {
+		$safe_url = $this->get_referrer_warning_url();
+
 		header( 'Content-type: text/html; charset="utf-8"', true );
-		header( 'Refresh: ' . $this->options->redirect_time . '; url=' . get_home_url() );
+		header( 'Refresh: ' . $this->options->redirect_time . '; url=' . $this->encode_header_url( $safe_url ) );
 
 		include_once 'partials/referrer-warning.php';
 	}
@@ -1313,6 +1315,17 @@ class Frontend {
 		}
 
 		// phpcs:enable WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+
+	/**
+	 * Возвращает адрес, куда отправлять посетителя при подозрительном Referer.
+	 *
+	 * @return string URL из настройки «Redirect blocked visitors to» или главная страница сайта.
+	 */
+	private function get_referrer_warning_url(): string {
+		$url = self::sanitize_redirect_url( (string) $this->options->referrer_warning_url );
+
+		return '' !== $url ? $url : get_home_url();
 	}
 
 	/**

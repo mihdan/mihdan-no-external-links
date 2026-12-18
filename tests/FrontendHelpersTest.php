@@ -32,6 +32,18 @@ final class FrontendHelpersTest extends FrontendTestCase {
 		);
 	}
 
+	public function test_referrer_warning_url_falls_back_to_home(): void {
+		Functions\when( 'get_home_url' )->justReturn( 'https://example.test' );
+		Functions\when( 'wp_parse_url' )->alias(
+			static fn( $url, $component = -1 ) => parse_url( (string) $url, $component )
+		);
+		Functions\when( 'esc_url_raw' )->returnArg( 1 );
+
+		$this->assertSame( 'https://example.test', $this->call_private( $this->make_frontend(), 'get_referrer_warning_url' ) );
+		$this->assertSame( 'https://example.test', $this->call_private( $this->make_frontend( [ 'referrer_warning_url' => 'javascript:alert(1)' ] ), 'get_referrer_warning_url' ) );
+		$this->assertSame( 'https://main.example', $this->call_private( $this->make_frontend( [ 'referrer_warning_url' => 'https://main.example' ] ), 'get_referrer_warning_url' ) );
+	}
+
 	public function test_textarea_to_array_empty_string(): void {
 		$frontend = $this->make_frontend();
 
