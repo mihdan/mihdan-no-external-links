@@ -604,8 +604,10 @@ class Frontend {
 		$p    = strpos( $uri, '/' . $this->options->separator . '/' );
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$sep = isset( $_REQUEST[ $this->options->separator ] ) ?
-			sanitize_key( wp_unslash( $_REQUEST[ $this->options->separator ] ) ) :
+		// Значение не чистим здесь: sanitize_key() ломал base64/AES (регистр, «+», «/», «=», «:»)
+		// и сами URL. После декодирования оно проходит sanitize_redirect_url().
+		$sep = isset( $_REQUEST[ $this->options->separator ] ) && is_string( $_REQUEST[ $this->options->separator ] ) ?
+			trim( wp_unslash( $_REQUEST[ $this->options->separator ] ) ) : // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			'';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
@@ -638,7 +640,7 @@ class Frontend {
 	 */
 	public function redirect( $url ): void {
 
-		global $wp_query, $wp_rewrite, $hyper_cache_stop;
+		global $wp_query, $hyper_cache_stop;
 
 		// Disable Hyper Cache plugin (http://www.satollo.net/plugins/hyper-cache) from caching this page.
 		$hyper_cache_stop = true;
@@ -669,10 +671,6 @@ class Frontend {
 		}
 
 		$url = $this->decode_link( $url );
-
-		if ( ! $wp_rewrite->using_permalinks() ) {
-			$url = urldecode( $url );
-		}
 
 		// Decoded value must be a valid http(s) URL, otherwise it can carry arbitrary HTML.
 		$url = self::sanitize_redirect_url( $url );
@@ -991,7 +989,7 @@ class Frontend {
 			case 'aes256':
 				$encryption_key = base64_decode( $this->options->encryption_key );
 
-				[ $encrypted, $iv ] = explode( ':', $url );
+				[ $encrypted, $iv ] = array_pad( explode( ':', $url, 2 ), 2, '' );
 
 				if ( 'openssl' === $this->options->encryption ) {
 					$url = (string) openssl_decrypt( $encrypted, 'AES-256-CBC', $encryption_key, 0, base64_decode( $iv ) );

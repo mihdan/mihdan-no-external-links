@@ -236,10 +236,9 @@ final class FrontendRedirectTest extends FrontendTestCase {
 		Functions\when( 'esc_url_raw' )->alias( static fn( $url, $protocols = null ) => (string) $url );
 		Functions\when( 'wp_unslash' )->returnArg( 1 );
 		Functions\when( 'wp_strip_all_tags' )->returnArg( 1 );
-		Functions\when( 'sanitize_key' )->alias( static fn( $key ) => strtolower( preg_replace( '/[^a-z0-9_\-]/i', '', (string) $key ) ) );
 
 		unset( $_SERVER['REQUEST_URI'] );
-		$_REQUEST['goto'] = 'abc123';
+		$_REQUEST['goto'] = 'aHR0cHM6Ly9leHQuY29tLz9xPWErYg==:Iv/Xy+1=';
 
 		$frontend = new class() extends Frontend {
 			public $captured_goto;
@@ -255,7 +254,7 @@ final class FrontendRedirectTest extends FrontendTestCase {
 
 		$frontend->check_redirect();
 
-		$this->assertSame( 'abc123', $frontend->captured_goto );
+		$this->assertSame( 'aHR0cHM6Ly9leHQuY29tLz9xPWErYg==:Iv/Xy+1=', $frontend->captured_goto );
 
 		unset( $_REQUEST['goto'] );
 	}
