@@ -613,6 +613,13 @@ class Frontend {
 			$goto = $sep;
 		} elseif ( false !== $p ) {
 			$goto = substr( $uri, $p + strlen( $this->options->separator ) + 2 );
+
+			// В закодированной ссылке нет «?», поэтому query string добавлен извне
+			// (кеш-плагины, Cloudflare, UTM) и сломает декодирование — отрезаем.
+			// Без кодирования это query string самой внешней ссылки — оставляем.
+			if ( 'none' !== $this->options->link_encoding ) {
+				$goto = explode( '?', $goto, 2 )[0];
+			}
 		}
 
 		$goto = wp_strip_all_tags( $goto );

@@ -186,6 +186,52 @@ final class FrontendRedirectTest extends FrontendTestCase {
 		unset( $_SERVER['REQUEST_URI'] );
 	}
 
+	/**
+	 * @dataProvider query_string_provider
+	 */
+	public function test_check_redirect_strips_foreign_query_string_only_for_encoded_links( string $encoding, string $expected ): void {
+		Functions\when( 'esc_url_raw' )->alias( static fn( $url, $protocols = null ) => (string) $url );
+		Functions\when( 'wp_unslash' )->returnArg( 1 );
+		Functions\when( 'wp_strip_all_tags' )->returnArg( 1 );
+
+		$_SERVER['REQUEST_URI'] = '/goto/aHR0cHM6Ly9leHQuY29t?swcfpc=1';
+		unset( $_REQUEST['goto'] );
+
+		$frontend = new class() extends Frontend {
+			public $captured_goto;
+
+			// phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+			public function __construct() {}
+
+			public function redirect( $url ): void {
+				$this->captured_goto = $url;
+			}
+		};
+		$this->set_private(
+			$frontend,
+			'options',
+			$this->default_options(
+				[
+					'separator'     => 'goto',
+					'link_encoding' => $encoding,
+				]
+			)
+		);
+
+		$frontend->check_redirect();
+
+		$this->assertSame( $expected, $frontend->captured_goto );
+
+		unset( $_SERVER['REQUEST_URI'] );
+	}
+
+	public function query_string_provider(): array {
+		return [
+			'base64 drops foreign query' => [ 'base64', 'aHR0cHM6Ly9leHQuY29t' ],
+			'none keeps link query'      => [ 'none', 'aHR0cHM6Ly9leHQuY29t?swcfpc=1' ],
+		];
+	}
+
 	public function test_check_redirect_uses_request_param(): void {
 		Functions\when( 'esc_url_raw' )->alias( static fn( $url, $protocols = null ) => (string) $url );
 		Functions\when( 'wp_unslash' )->returnArg( 1 );
