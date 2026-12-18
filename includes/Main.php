@@ -332,6 +332,7 @@ class Main {
 			'bots_selector'           => [],
 			'check_referrer'          => true,
 			'referrer_warning_url'    => '',
+			'utm_params'              => '',
 			'inclusion_list'          => '',
 			'exclusion_list'          => '',
 			'skip_auth'               => false,
@@ -376,6 +377,7 @@ class Main {
 				case 'bot_targeting':
 				case 'redirect_message':
 				case 'referrer_warning_url':
+				case 'utm_params':
 					if ( false !== $option ) {
 						$options[ $key ] = (string) $option;
 					}

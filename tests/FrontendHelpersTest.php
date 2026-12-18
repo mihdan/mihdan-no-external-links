@@ -44,6 +44,29 @@ final class FrontendHelpersTest extends FrontendTestCase {
 		$this->assertSame( 'https://main.example', $this->call_private( $this->make_frontend( [ 'referrer_warning_url' => 'https://main.example' ] ), 'get_referrer_warning_url' ) );
 	}
 
+	/**
+	 * @dataProvider utm_provider
+	 */
+	public function test_add_utm_params( string $utm, string $url, string $expected ): void {
+		Functions\when( 'wp_parse_url' )->alias(
+			static fn( $url, $component = -1 ) => parse_url( (string) $url, $component )
+		);
+
+		$frontend = $this->make_frontend( [ 'utm_params' => $utm ] );
+
+		$this->assertSame( $expected, $this->call_private( $frontend, 'add_utm_params', [ $url ] ) );
+	}
+
+	public function utm_provider(): array {
+		$utm = 'utm_source=my site&utm_medium=referral';
+
+		return [
+			'disabled'          => [ '', 'https://ext.com/a?x=1', 'https://ext.com/a?x=1' ],
+			'no query'          => [ $utm, 'https://ext.com/a', 'https://ext.com/a?utm_source=my%20site&utm_medium=referral' ],
+			'existing query'    => [ $utm, 'https://ext.com/a?x=1#top', 'https://ext.com/a?x=1&utm_source=my%20site&utm_medium=referral#top' ],
+			'keeps link utm'    => [ $utm, 'https://ext.com/?utm_source=own', 'https://ext.com/?utm_source=own&utm_medium=referral' ],		];
+	}
+
 	public function test_textarea_to_array_empty_string(): void {
 		$frontend = $this->make_frontend();
 

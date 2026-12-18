@@ -80,6 +80,7 @@ abstract class FrontendTestCase extends TestCase {
 			'bots_selector'         => [],
 			'check_referrer'        => true,
 			'referrer_warning_url'  => '',
+			'utm_params'            => '',
 			'inclusion_list'        => '',
 			'exclusion_list'        => '',
 			'skip_follow'           => false,

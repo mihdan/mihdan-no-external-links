@@ -490,6 +490,8 @@ class Frontend {
 			$this->debug_info( 'it does not have rel follow, masking it.' );
 		}
 
+		$url = $this->add_utm_params( $url );
+
 		$separator = $wp_rewrite->using_permalinks() ? $this->options->separator . '/' : '?' . $this->options->separator . '=';
 		$blank     = $this->options->target_blank ? ' target="_blank"' : '';
 		$attrs_out = '' !== $attributes ? ' ' . $attributes : '';
@@ -1320,6 +1322,40 @@ class Frontend {
 		}
 
 		// phpcs:enable WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+
+	/**
+	 * Дописывает к ссылке UTM-метки из настроек плагина.
+	 *
+	 * Метки, которые уже есть в ссылке, не перезаписываются; якорь (#…) остаётся в конце.
+	 *
+	 * @param string $url Исходный URL внешней ссылки.
+	 *
+	 * @return string URL с добавленными метками (или исходный, если добавлять нечего).
+	 */
+	private function add_utm_params( string $url ): string {
+		$utm = ltrim( trim( (string) $this->options->utm_params ), '?&' );
+
+		if ( '' === $utm ) {
+			return $url;
+		}
+
+		parse_str( $utm, $params );
+
+		$parts = explode( '#', $url, 2 );
+		$query = (string) wp_parse_url( $parts[0], PHP_URL_QUERY );
+
+		parse_str( $query, $existing );
+
+		$params = array_filter( array_diff_key( $params, $existing ), 'is_string' );
+
+		if ( ! $params ) {
+			return $url;
+		}
+
+		$parts[0] .= ( '' === $query ? ( false === strpos( $parts[0], '?' ) ? '?' : '' ) : '&' ) . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+
+		return implode( '#', $parts );
 	}
 
 	/**

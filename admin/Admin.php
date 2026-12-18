@@ -761,6 +761,22 @@ class Admin {
 			]
 		);
 
+		add_settings_field(
+			$this->options_prefix . 'utm',
+			__( 'UTM', $this->plugin_name ),
+			[ $this, 'utm_cb' ],
+			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'settings_advanced_section'
+		);
+
+		register_setting(
+			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'utm_params',
+			[
+				'sanitize_callback' => 'sanitize_text_field',
+			]
+		);
+
 		register_setting(
 			$this->plugin_name . '-settings-advanced',
 			$this->options_prefix . 'remove_all_links',
@@ -1689,6 +1705,30 @@ class Admin {
 					</label>
 				</li>
 			</ul>
+		</fieldset>
+		<?php
+	}
+
+	/**
+	 * Выводит поле настройки UTM-меток для исходящих ссылок.
+	 *
+	 * @return void
+	 */
+	public function utm_cb(): void {
+		?>
+		<fieldset>
+			<label>
+				<input
+					type="text"
+					class="large-text code"
+					name="<?php echo esc_attr( $this->options_prefix . 'utm_params' ); ?>"
+					id="<?php echo esc_attr( $this->options_prefix . 'utm_params' ); ?>"
+					value="<?php echo esc_attr( $this->options->utm_params ); ?>"
+					placeholder="utm_source=example.com&amp;utm_medium=referral" />
+			</label>
+			<p class="description">
+				<?php esc_html_e( 'Query parameters appended to every masked external link. Parameters already present in the link are not overwritten. Leave empty to disable.', $this->plugin_name ); ?>
+			</p>
 		</fieldset>
 		<?php
 	}
