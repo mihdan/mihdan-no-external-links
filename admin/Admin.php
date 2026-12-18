@@ -1916,9 +1916,9 @@ class Admin {
 	 */
 	public function link_shortening_adfly_cb(): void {
 		?>
-		<table>
+		<table class="mihdan-noexternallinks-subtable">
 			<tr>
-				<td style="width: 100%;"><?php esc_html_e( 'API Key', $this->plugin_name ); ?></td>
+				<td><?php esc_html_e( 'API Key', $this->plugin_name ); ?></td>
 				<td>
 					<label>
 						<input
@@ -1989,9 +1989,9 @@ class Admin {
 	 */
 	public function link_shortening_bitly_cb(): void {
 		?>
-		<table>
+		<table class="mihdan-noexternallinks-subtable">
 			<tr>
-				<td style="width: 100%;"><?php esc_html_e( 'Login', $this->plugin_name ); ?></td>
+				<td><?php esc_html_e( 'Login', $this->plugin_name ); ?></td>
 				<td>
 					<label>
 						<input
@@ -2026,9 +2026,9 @@ class Admin {
 	 */
 	public function link_shortening_shortest_cb(): void {
 		?>
-		<table>
+		<table class="mihdan-noexternallinks-subtable">
 			<tr>
-				<td style="width: 100%;"><?php esc_html_e( 'API Key', $this->plugin_name ); ?></td>
+				<td><?php esc_html_e( 'API Key', $this->plugin_name ); ?></td>
 				<td>
 					<label>
 						<input
@@ -2051,9 +2051,9 @@ class Admin {
 	 */
 	public function link_shortening_yourls_cb(): void {
 		?>
-		<table>
+		<table class="mihdan-noexternallinks-subtable">
 			<tr>
-				<td style="width: 100%;"><?php esc_html_e( 'Domain', $this->plugin_name ); ?></td>
+				<td><?php esc_html_e( 'Domain', $this->plugin_name ); ?></td>
 				<td>
 					<label>
 						<input

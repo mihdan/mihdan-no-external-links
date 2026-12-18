@@ -1,4 +1,4 @@
-input[name^="mihdan_noexternallinks_"]:read-only,
+input[name^="mihdan_noexternallinks_"]:not([type="checkbox"]):not([type="radio"]):read-only,
 textarea[name^="mihdan_noexternallinks_"]:read-only {
     background: rgba(255,255,255,.5);
     border-color: rgba(222,222,222,.75);
@@ -44,4 +44,8 @@ div.list-tree ul > li:last-child::after {
 }
 .mihdan_noexternallinks_hidden {
 	display: none !important;
+}
+
+.mihdan-noexternallinks-subtable td:first-child {
+    width: 15em;
 }
