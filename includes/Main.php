@@ -327,9 +327,12 @@ class Main {
 			'debug_mode'              => false,
 			'anonymize_links'         => false,
 			'anonymous_link_provider' => 'https://href.li/?',
+			'no_referrer'             => false,
 			'bot_targeting'           => 'all',
 			'bots_selector'           => [],
 			'check_referrer'          => true,
+			'referrer_warning_url'    => '',
+			'utm_params'              => '',
 			'inclusion_list'          => '',
 			'exclusion_list'          => '',
 			'skip_auth'               => false,
@@ -373,6 +376,8 @@ class Main {
 				case 'exclusion_list':
 				case 'bot_targeting':
 				case 'redirect_message':
+				case 'referrer_warning_url':
+				case 'utm_params':
 					if ( false !== $option ) {
 						$options[ $key ] = (string) $option;
 					}

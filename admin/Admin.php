@@ -698,6 +698,14 @@ class Admin {
 
 		register_setting(
 			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'no_referrer',
+			[
+				'sanitize_callback' => 'intval',
+			]
+		);
+
+		register_setting(
+			$this->plugin_name . '-settings-advanced',
 			$this->options_prefix . 'anonymous_link_provider',
 			[
 				'sanitize_callback' => 'sanitize_text_field',
@@ -742,6 +750,30 @@ class Admin {
 			$this->options_prefix . 'check_referrer',
 			[
 				'sanitize_callback' => 'intval',
+			]
+		);
+
+		register_setting(
+			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'referrer_warning_url',
+			[
+				'sanitize_callback' => 'esc_url_raw',
+			]
+		);
+
+		add_settings_field(
+			$this->options_prefix . 'utm',
+			__( 'UTM', $this->plugin_name ),
+			[ $this, 'utm_cb' ],
+			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'settings_advanced_section'
+		);
+
+		register_setting(
+			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'utm_params',
+			[
+				'sanitize_callback' => 'sanitize_text_field',
 			]
 		);
 
@@ -1087,7 +1119,7 @@ class Admin {
 			$this->plugin_name . '-settings-include-exclude',
 			$this->options_prefix . 'inclusion_list',
 			[
-				'sanitize_callback' => 'wp_kses_post',
+				'sanitize_callback' => [ $this, 'sanitize_url_list' ],
 			]
 		);
 
@@ -1109,7 +1141,7 @@ class Admin {
 			$this->plugin_name . '-settings-include-exclude',
 			$this->options_prefix . 'exclusion_list',
 			[
-				'sanitize_callback' => 'wp_kses_post',
+				'sanitize_callback' => [ $this, 'sanitize_url_list' ],
 			]
 		);
 
@@ -1566,6 +1598,19 @@ class Admin {
 					<?php echo $this->options->anonymize_links ? '' : 'readonly'; ?> />
 				<code>https://www.example.com</code>
 			</label>
+			<br>
+			<label>
+				<input
+					type="checkbox"
+					name="<?php echo esc_attr( $this->options_prefix . 'no_referrer' ); ?>"
+					id="<?php echo esc_attr( $this->options_prefix . 'no_referrer' ); ?>"
+					value="1"
+					<?php checked( $this->options->no_referrer ); ?> />
+				<?php esc_html_e( 'Do not pass Referer to the target site', $this->plugin_name ); ?>
+			</label>
+			<p class="description">
+				<?php esc_html_e( 'Sends the Referrer-Policy: no-referrer header on redirect, so the target site does not see where the visitor came from.', $this->plugin_name ); ?>
+			</p>
 		</fieldset>
 		<?php
 	}
@@ -1665,6 +1710,30 @@ class Admin {
 	}
 
 	/**
+	 * Выводит поле настройки UTM-меток для исходящих ссылок.
+	 *
+	 * @return void
+	 */
+	public function utm_cb(): void {
+		?>
+		<fieldset>
+			<label>
+				<input
+					type="text"
+					class="large-text code"
+					name="<?php echo esc_attr( $this->options_prefix . 'utm_params' ); ?>"
+					id="<?php echo esc_attr( $this->options_prefix . 'utm_params' ); ?>"
+					value="<?php echo esc_attr( $this->options->utm_params ); ?>"
+					placeholder="utm_source=example.com&amp;utm_medium=referral" />
+			</label>
+			<p class="description">
+				<?php esc_html_e( 'Query parameters appended to every masked external link. Parameters already present in the link are not overwritten. Leave empty to disable.', $this->plugin_name ); ?>
+			</p>
+		</fieldset>
+		<?php
+	}
+
+	/**
 	 * Render the masking type settings section.
 	 *
 	 * @since  4.0.0
@@ -1689,6 +1758,19 @@ class Admin {
 					$this->plugin_name
 				)
 				?>
+			</p>
+			<label>
+				<?php esc_html_e( 'Redirect blocked visitors to', $this->plugin_name ); ?>
+				<input
+					type="url"
+					class="regular-text"
+					name="<?php echo esc_attr( $this->options_prefix . 'referrer_warning_url' ); ?>"
+					id="<?php echo esc_attr( $this->options_prefix . 'referrer_warning_url' ); ?>"
+					value="<?php echo esc_attr( $this->options->referrer_warning_url ); ?>"
+					placeholder="<?php echo esc_attr( get_home_url() ); ?>" />
+			</label>
+			<p class="description">
+				<?php esc_html_e( 'Leave empty to redirect to the home page of this site.', $this->plugin_name ); ?>
 			</p>
 			<br>
 			<label>
@@ -2360,5 +2442,22 @@ class Admin {
 	 */
 	public function sanitize_text_array_deep( array $arr ): array {
 		return array_map( 'sanitize_text_field', $arr );
+	}
+
+	/**
+	 * Очищает список URL (по одному на строку) перед сохранением.
+	 *
+	 * В отличие от wp_kses_post() не кодирует «&» в «&amp;», убирает теги,
+	 * пробелы по краям и пустые строки.
+	 *
+	 * @param mixed $value Значение textarea.
+	 *
+	 * @return string Строки, соединённые через \r\n.
+	 */
+	public function sanitize_url_list( $value ): string {
+		$lines = preg_split( '/\R/', is_string( $value ) ? $value : '' );
+		$lines = array_filter( array_map( 'trim', array_map( 'wp_strip_all_tags', (array) $lines ) ), 'strlen' );
+
+		return implode( "\r\n", $lines );
 	}
 }

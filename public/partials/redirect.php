@@ -117,13 +117,12 @@
 					],
 				];
 
-				echo wp_kses(
-					preg_replace(
-						'#%linkurl%#',
-						esc_url( $url ),
-						$this->options->redirect_message
-					),
-					$allowed_html
+				// Шорткоды выполняем до подстановки URL: адрес приходит из запроса
+				// и может содержать «[...]», который иначе сработал бы как шорткод.
+				echo str_replace( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- сообщение прошло wp_kses(), URL — esc_url(), вывод шорткодов доверенный.
+					'%linkurl%',
+					esc_url( $url ),
+					do_shortcode( wp_kses( $this->options->redirect_message, $allowed_html ) )
 				);
 			} elseif ( $url ) {
 				$message = __( 'You were going to the redirect link, but something did not work properly.<br> Please, click ', $this->plugin_name );

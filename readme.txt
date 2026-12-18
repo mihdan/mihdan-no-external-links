@@ -2,9 +2,9 @@
 Author: mihdan
 Contributors: mihdan, kaggdesign
 Tags: seo, seo-hide, links, posts, comments
-Requires at least: 5.7.4
+Requires at least: 6.5
 Tested up to: 7.2
-Stable tag: 5.3.1
+Stable tag: 6.0.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -63,6 +63,14 @@ No External Links **does not** make any changes to your database, it just proces
 
 == Frequently Asked Questions ==
 
+= How do I mask a link in a theme template or in post content? =
+
+Use one of the public entry points. They respect all plugin settings (exclusions, bot targeting, masking type, etc.):
+
+* Template, print a masked link: `<?php do_action( 'mnel_link', 'https://example.com/', 'Link text' ); ?>`
+* Template, mask all links in any HTML: `<?php echo apply_filters( 'mnel_mask', $html ); ?>`
+* Editor shortcode: `[mnel_link url="https://example.com/"]Link text[/mnel_link]`
+
 = Where do I report security bugs found in this plugin? =
 
 Please report security vulnerabilities by email to:
@@ -79,6 +87,25 @@ When reporting a vulnerability, please include as much information as possible t
 We will review your report and respond as quickly as possible.
 
 == Changelog ==
+
+= 6.0.0 (18.12.2026) =
+* Breaking: WordPress 6.5 or higher is now required
+* Links are now processed with the WordPress HTML API, which makes link handling in content and comments more reliable
+* Fixed the exclusion list being ignored in some cases (blank lines in the inclusion list, URLs with "&")
+* Fixed duplicated target and rel attributes on masked links; existing rel values (ugc, sponsored, etc.) are preserved
+* Added rel="noopener" to links opened in a new tab
+* Links inside oEmbed blocks (X/Twitter, Facebook, Instagram, etc.) are no longer masked
+* Added UTM parameters for outgoing links
+* Added an option to not pass the Referer on redirect
+* Added a custom redirect URL for visitors blocked by the referrer check
+* Blocked redirects are now recorded in the log
+* Added the mnel_link action, the mnel_mask filter and the [mnel_link] shortcode
+* Added a robots.txt rule that prevents crawling of masked links
+* Shortcodes now work in the built-in redirect page message
+* Fixed broken redirects for URLs with non-ASCII characters (e.g. apostrophes)
+* Fixed redirects for encoded links with an extra query string appended by caching plugins
+* Fixed ?goto= links on sites without pretty permalinks
+* The built-in redirect page is shown if the custom redirect page cannot be loaded
 
 = 5.3.1 (26.11.2026) =
 * Added an extra security hardening layer for link shortening and the Masks screen

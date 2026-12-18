@@ -61,6 +61,29 @@ final class FrontendParserTest extends FrontendTestCase {
 		$this->assertSame( $matches[0], $frontend->parser( $matches ) );
 	}
 
+	public function test_exclusion_wins_over_inclusion_list(): void {
+		$frontend = $this->make_frontend( [ 'inclusion_list' => "https://" ], [], [ 'https://auto.yuga.ru/' ] );
+		$matches  = $this->anchor_matches( 'https://auto.yuga.ru/' );
+
+		$this->assertSame( $matches[0], $frontend->parser( $matches ) );
+	}
+
+	public function test_blank_inclusion_list_does_not_mask_excluded_links(): void {
+		$frontend = $this->make_frontend( [ 'inclusion_list' => " \r\n" ], [], [ 'https://auto.yuga.ru/' ] );
+		$matches  = $this->anchor_matches( 'https://auto.yuga.ru/' );
+
+		$this->assertSame( $matches[0], $frontend->parser( $matches ) );
+	}
+
+	public function test_url_list_decodes_entities_and_skips_blank_lines(): void {
+		$frontend = $this->make_frontend();
+
+		$this->assertSame(
+			[ 'https://a.ru/?x=1&y=2', 'https://auto.yuga.ru/' ],
+			$this->call_private( $frontend, 'url_list_to_array', [ "https://a.ru/?x=1&amp;y=2 \n\r\n https://auto.yuga.ru/\r\n" ] )
+		);
+	}
+
 	public function test_filter_returns_content_unchanged_in_admin(): void {
 		Functions\when( 'is_admin' )->justReturn( true );
 

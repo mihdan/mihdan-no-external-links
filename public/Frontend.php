@@ -33,6 +33,11 @@ use WP_Post;
 class Frontend {
 
 	/**
+	 * Атрибут, которым помечаются ссылки, не подлежащие маскировке (например, в oEmbed).
+	 */
+	public const SKIP_ATTRIBUTE = 'data-nel-skip';
+
+	/**
 	 * The ID of this plugin.
 	 *
 	 * @since    4.0.0
@@ -102,6 +107,135 @@ class Frontend {
 	 */
 	public function setup_hooks(): void {
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
+		add_filter( 'embed_oembed_html', [ $this, 'mark_embed_links' ], 99 );
+
+		// Публичный API для шаблонов и редактора.
+		add_action( 'mnel_link', [ $this, 'the_link' ], 10, 2 );
+		add_filter( 'mnel_mask', [ $this, 'mask_html' ] );
+		add_shortcode( 'mnel_link', [ $this, 'link_shortcode' ] );
+
+		add_filter( 'robots_txt', [ $this, 'robots_txt' ], 20 );
+	}
+
+	/**
+	 * Добавляет в виртуальный robots.txt запрет на обход замаскированных ссылок.
+	 *
+	 * Правило вставляется в группу «User-agent: *» (или создаёт её), чтобы
+	 * поисковики не тратили краулинговый бюджет на /goto/-редиректы.
+	 *
+	 * @param string $output Содержимое robots.txt, сформированное WordPress.
+	 *
+	 * @return string robots.txt с правилом Disallow для ссылок плагина.
+	 */
+	public function robots_txt( $output ): string {
+		global $wp_rewrite;
+
+		$output = (string) $output;
+
+		if ( 'no' === $this->options->masking_type ) {
+			return $output;
+		}
+
+		$path = rtrim( (string) wp_parse_url( home_url(), PHP_URL_PATH ), '/' );
+		$rule = $wp_rewrite->using_permalinks()
+			? 'Disallow: ' . $path . '/' . $this->options->separator . '/'
+			: 'Disallow: ' . $path . '/*?' . $this->options->separator . '=';
+
+		if ( false !== strpos( $output, $rule ) ) {
+			return $output;
+		}
+
+		$count  = 0;
+		$output = (string) preg_replace( '/^User-agent:[ \t]*\*[ \t]*$/mi', '$0' . "\n" . $rule, $output, 1, $count );
+
+		return $count ? $output : rtrim( $output ) . "\n\nUser-agent: *\n" . $rule . "\n";
+	}
+
+	/**
+	 * Маскирует ссылки в произвольном HTML по текущим настройкам плагина.
+	 *
+	 * Используется фильтром mnel_mask: apply_filters( 'mnel_mask', $html ).
+	 *
+	 * @param string $html HTML со ссылками.
+	 *
+	 * @return string HTML с замаскированными ссылками (или исходный, если маскировка отключена для залогиненных).
+	 */
+	public function mask_html( $html ): string {
+		$html = (string) $html;
+
+		if ( $this->options->skip_auth && is_user_logged_in() ) {
+			return $html;
+		}
+
+		return $this->filter( $html );
+	}
+
+	/**
+	 * Собирает замаскированную ссылку.
+	 *
+	 * @param string $url  Адрес внешней ссылки.
+	 * @param string $html Уже безопасный HTML анкора; пусто — используется сам адрес.
+	 *
+	 * @return string HTML ссылки или пустая строка, если адрес некорректный.
+	 */
+	public function get_link( string $url, string $html = '' ): string {
+		$href = esc_url( $url );
+
+		if ( '' === $href ) {
+			return '';
+		}
+
+		return $this->mask_html( '<a href="' . $href . '">' . ( '' !== $html ? $html : esc_html( $url ) ) . '</a>' );
+	}
+
+	/**
+	 * Выводит замаскированную ссылку — обработчик do_action( 'mnel_link', $url, $text ).
+	 *
+	 * @param string $url  Адрес внешней ссылки.
+	 * @param string $text Текст ссылки (экранируется); пусто — используется сам адрес.
+	 *
+	 * @return void
+	 */
+	public function the_link( $url, $text = '' ): void {
+		echo $this->get_link( (string) $url, esc_html( (string) $text ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- собрано из esc_url()/esc_html().
+	}
+
+	/**
+	 * Шорткод [mnel_link url="https://…"]Текст[/mnel_link].
+	 *
+	 * @param array|string $atts    Атрибуты шорткода; нужен url.
+	 * @param string|null  $content Текст ссылки; допускается разметка, разрешённая wp_kses_post().
+	 *
+	 * @return string HTML замаскированной ссылки.
+	 */
+	public function link_shortcode( $atts, $content = null ): string {
+		$atts = shortcode_atts( [ 'url' => '' ], $atts, 'mnel_link' );
+
+		return $this->get_link( (string) $atts['url'], wp_kses_post( (string) $content ) );
+	}
+
+	/**
+	 * Помечает ссылки в HTML oEmbed-вставки, чтобы filter() их не маскировал.
+	 *
+	 * Скрипты Twitter/X, Facebook, Instagram и др. читают href из этой разметки,
+	 * и замаскированные ссылки ломают вставку.
+	 *
+	 * @param string|false $html HTML вставки из фильтра embed_oembed_html.
+	 *
+	 * @return string|false Тот же HTML с атрибутом data-nel-skip у каждого <a>.
+	 */
+	public function mark_embed_links( $html ) {
+		if ( ! is_string( $html ) || '' === $html ) {
+			return $html;
+		}
+
+		$processor = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $processor->next_tag( 'A' ) ) {
+			$processor->set_attribute( self::SKIP_ATTRIBUTE, true );
+		}
+
+		return $processor->get_updated_html();
 	}
 
 	/**
@@ -218,13 +352,180 @@ class Frontend {
 			return $content;
 		}
 
-		$pattern = '/<a (.*?)href=[\"\'](.*?)[\"\'](.*?)>(.*?)<\/a>/si';
-
-		$content = preg_replace_callback( $pattern, [ $this, 'parser' ], $content, - 1, $count );
+		$content = $this->replace_links( (string) $content, $count );
 
 		$this->debug_info( $count . " replacements done.\nFilter returned: \n" . str_replace( '-->', '--&gt;', $content ) );
 
 		return $content;
+	}
+
+	/**
+	 * Находит настоящие теги <a> с href и прогоняет их через parser().
+	 *
+	 * Разбор делает WP_HTML_Tag_Processor по правилам HTML5, поэтому «<a»
+	 * внутри значений атрибутов, комментариев и raw-text элементов (script,
+	 * style, textarea…) ссылкой не считается. Незакрытая ссылка и всё после
+	 * незавершённого токена остаются как есть.
+	 *
+	 * @param string $content Исходный HTML.
+	 * @param int    $count   Сюда пишется количество обработанных ссылок.
+	 *
+	 * @return string HTML с обработанными ссылками.
+	 */
+	private function replace_links( string $content, &$count = 0 ): string {
+		$count  = 0;
+		$out    = '';
+		$copied = 0;
+		$open   = null;
+
+		$processor = new class( $content ) extends \WP_HTML_Tag_Processor {
+			/**
+			 * Возвращает положение текущего тега в исходном HTML.
+			 *
+			 * @return int[] [ смещение начала тега, длина тега в байтах ].
+			 */
+			public function get_tag_span(): array {
+				$this->set_bookmark( 'mihdan_nel' );
+				$span = $this->bookmarks['mihdan_nel'];
+
+				return [ $span->start, $span->length ];
+			}
+		};
+
+		while ( $processor->next_tag(
+			[
+				'tag_name'    => 'A',
+				'tag_closers' => 'visit',
+			]
+		) ) {
+			list( $start, $length ) = $processor->get_tag_span();
+
+			if ( $processor->is_tag_closer() ) {
+				if ( null !== $open ) {
+					$end    = $start + $length;
+					$anchor = substr( $content, $open[0], $end - $open[0] );
+					$inner  = substr( $content, $open[1], $start - $open[1] );
+					$out   .= substr( $content, $copied, $open[0] - $copied ) . $this->parser( [ $anchor, $open[2], $open[3], '', $inner ] );
+					$copied = $end;
+					$open   = null;
+					++$count;
+				}
+				continue;
+			}
+
+			$open = null;
+			$href = $processor->get_attribute( 'href' );
+
+			if ( ! is_string( $href ) || null !== $processor->get_attribute( self::SKIP_ATTRIBUTE ) ) {
+				continue;
+			}
+
+			$attributes = [];
+
+			foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+				if ( 'href' !== $name ) {
+					$attributes[ $name ] = $processor->get_attribute( $name );
+				}
+			}
+
+			$open = [ $start, $start + $length, $this->build_attributes( $attributes ), $href ];
+		}
+
+		return $out . substr( $content, $copied );
+	}
+
+	/**
+	 * Разбирает строку атрибутов так же, как это делает браузер.
+	 *
+	 * Нужна для mask_link()/parser(), которые принимают атрибуты строкой:
+	 * строка разбирается как тег <a ...>, всё после первого «>» вне кавычек
+	 * отбрасывается.
+	 *
+	 * @param string $attributes Сырая строка атрибутов (без имени тега и скобок).
+	 *
+	 * @return array<string, string|true> Имя атрибута в нижнем регистре => декодированное
+	 *                                    значение (true для атрибута без значения).
+	 */
+	private function parse_attributes( string $attributes ): array {
+		$processor = new \WP_HTML_Tag_Processor( '<a ' . $attributes . '>' );
+		$result    = [];
+
+		if ( ! $processor->next_tag() ) {
+			return $result;
+		}
+
+		foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+			$result[ $name ] = $processor->get_attribute( $name );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Собирает строку атрибутов с экранированными значениями в двойных кавычках.
+	 *
+	 * Атрибуты с невалидными именами отбрасываются, чтобы пересобранный тег
+	 * гарантированно разбирался браузером так же, как мы его собрали.
+	 *
+	 * @param array<string, string|bool|null> $attributes Имя => значение (true — атрибут без значения).
+	 *
+	 * @return string Атрибуты через пробел, например: title="x" class="y".
+	 */
+	private function build_attributes( array $attributes ): string {
+		$parts = [];
+
+		foreach ( $attributes as $name => $value ) {
+			if ( ! preg_match( '/^[a-z_:][a-z0-9_:.-]*$/i', (string) $name ) ) {
+				continue;
+			}
+
+			if ( true === $value ) {
+				$parts[] = $name;
+			} elseif ( is_string( $value ) ) {
+				$parts[] = $name . '="' . esc_attr( $value ) . '"';
+			}
+		}
+
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Добавляет к атрибутам ссылки target="_blank", rel="noopener" и rel="nofollow" по настройкам плагина.
+	 *
+	 * Существующие атрибуты не дублируются: target заменяется, а значения rel
+	 * дописываются к уже указанным (noreferrer, sponsored…). noopener ставится
+	 * вместе с target="_blank", чтобы открытая страница не получала window.opener.
+	 *
+	 * @param array<string, string|bool|null> $attributes Атрибуты ссылки без href.
+	 *
+	 * @return array<string, string|bool|null> Атрибуты с учётом настроек.
+	 */
+	private function merge_link_attributes( array $attributes ): array {
+		$add = [];
+
+		if ( $this->options->target_blank ) {
+			$attributes['target'] = '_blank';
+			$add[]                = 'noopener';
+		}
+
+		if ( $this->options->nofollow ) {
+			$add[] = 'nofollow';
+		}
+
+		if ( $add ) {
+			$rel   = preg_split( '/[\t\n\f\r ]+/', is_string( $attributes['rel'] ?? null ) ? $attributes['rel'] : '', -1, PREG_SPLIT_NO_EMPTY );
+			$lower = array_map( 'strtolower', $rel );
+
+			foreach ( $add as $token ) {
+				if ( ! in_array( $token, $lower, true ) ) {
+					$rel[] = $token;
+				}
+			}
+
+			$attributes['rel'] = implode( ' ', $rel );
+		}
+
+		return $attributes;
 	}
 
 	/**
@@ -245,37 +546,43 @@ class Frontend {
 		// phpcs:disable WordPress.PHP.DevelopmentFunctions.error_log_var_export
 		$this->debug_info( 'Parser called. Parsing argument {' . var_export( $matches, 1 ) . "}\nAgainst link {" . $href . "}\n " );
 
-		if ( preg_match( '/ rel=[\"\']exclude[\"\']/i', $anchor, $match ) ) {
+		$attributes = $this->parse_attributes( trim( $matches[1] ) . ' ' . trim( $matches[3] ) );
+
+		if ( isset( $attributes['rel'] ) && 'exclude' === strtolower( trim( (string) $attributes['rel'] ) ) ) {
 			$this->exclusion_list[] = $href;
 
-			return str_replace( $match[0], '', $anchor );
+			unset( $attributes['rel'], $attributes['href'] );
+			$attributes = $this->build_attributes( $attributes );
+
+			return '<a href="' . esc_attr( $href ) . '"' . ( '' !== $attributes ? ' ' . $attributes : '' ) . '>' . $matches[4] . '</a>';
 		}
 
-		if ( '' !== $this->options->inclusion_list ) {
-			$inclusion_list = explode( "\r\n", $this->options->inclusion_list );
+		// Исключения проверяются всегда, в том числе при заданном списке включений.
+		$this->debug_info( 'Checking link "' . $href . '" VS exclusion list {' . var_export( $this->exclusion_list, 1 ) . '}' );
 
-			foreach ( $inclusion_list as $inclusion_url ) {
-				if ( strpos( $href, $inclusion_url ) === 0 ) {
-					return $this->mask_link( $matches );
-				}
+		foreach ( $this->exclusion_list as $exclusion_url ) {
+			if ( stripos( $href, $exclusion_url ) === 0 ) {
+				$this->debug_info( 'In exclusion list (' . $exclusion_url . '), not masking...' );
+
+				return $matches[0];
 			}
-		} else {
-			$this->debug_info( 'Checking link "' . $href . '" VS exclusion list {' . var_export( $this->exclusion_list, 1 ) . '}' );
+		}
 
-			foreach ( $this->exclusion_list as $exclusion_url ) {
-				if ( stripos( $href, $exclusion_url ) === 0 ) {
-					$this->debug_info( 'In exclusion list (' . $exclusion_url . '), not masking...' );
+		// phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_var_export
 
-					return $matches[0];
-				}
-			}
+		$inclusion_list = $this->url_list_to_array( (string) $this->options->inclusion_list );
 
+		if ( ! $inclusion_list ) {
 			$this->debug_info( 'Not in exclusion list, masking...' );
 
 			return $this->mask_link( $matches );
 		}
 
-		// phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_var_export
+		foreach ( $inclusion_list as $inclusion_url ) {
+			if ( stripos( $href, $inclusion_url ) === 0 ) {
+				return $this->mask_link( $matches );
+			}
+		}
 
 		return $matches[0];
 	}
@@ -296,8 +603,11 @@ class Frontend {
 
 		$anchor      = $matches[0];
 		$anchor_text = $matches[4];
-		$attributes  = trim( $matches[1] ) . ' ' . trim( $matches[3] );
+		$attributes  = $this->parse_attributes( trim( $matches[1] ) . ' ' . trim( $matches[3] ) );
 		$url         = $matches[2];
+
+		unset( $attributes['href'] );
+		$attributes = $this->build_attributes( $this->merge_link_attributes( $attributes ) );
 
 		if ( 'all' !== $this->options->bot_targeting && ! in_array( $this->data->user_agent_name, $this->options->bots_selector, true ) ) {
 			$this->debug_info( 'User agent targeting does not match, not masking it.' );
@@ -315,9 +625,11 @@ class Frontend {
 			$this->debug_info( 'it does not have rel follow, masking it.' );
 		}
 
+		$url = $this->add_utm_params( $url );
+
 		$separator = $wp_rewrite->using_permalinks() ? $this->options->separator . '/' : '?' . $this->options->separator . '=';
 		$blank     = $this->options->target_blank ? ' target="_blank"' : '';
-		$nofollow  = $this->options->nofollow ? ' rel="nofollow"' : '';
+		$attrs_out = '' !== $attributes ? ' ' . $attributes : '';
 
 		if ( $this->options->seo_hide ) {
 			// Get classes.
@@ -370,7 +682,7 @@ class Frontend {
 
 			$this->exclusion_list[] = $url;
 
-			return '<a' . $blank . $nofollow . ' href="' . esc_url( $url ) . '" ' . $attributes . '>' . $anchor_text . '</a>';
+			return '<a href="' . esc_url( $url ) . '"' . $attrs_out . '>' . $anchor_text . '</a>';
 		}
 
 		if ( 'no' !== $this->options->masking_type ) {
@@ -388,10 +700,10 @@ class Frontend {
 		}
 
 		if ( $this->options->links_to_text ) {
-			return '<span class="waslinkname">' . $anchor_text . '</span> ^(<span class="waslinkurl">' . $url . ')</span>';
+			return '<span class="waslinkname">' . $anchor_text . '</span> ^(<span class="waslinkurl">' . esc_html( $url ) . ')</span>';
 		}
 
-		$anchor = '<a' . $blank . $nofollow . ' href="' . $url . '" ' . $attributes . '>' . $anchor_text . '</a>';
+		$anchor = '<a href="' . esc_url( $url ) . '"' . $attrs_out . '>' . $anchor_text . '</a>';
 
 		if ( $this->options->noindex_tag ) {
 			$anchor = '<noindex>' . $anchor . '</noindex>';
@@ -405,16 +717,40 @@ class Frontend {
 	}
 
 	/**
-	 * Convert textarea value to PHP array.
+	 * Разбивает значение textarea на непустые строки.
 	 *
-	 * @param string $field Textarea value.
+	 * Понимает любые переводы строк (\r\n, \n, \r) и обрезает пробелы, поэтому
+	 * пустая строка или хвостовой пробел не превращаются в «совпадает со всем».
 	 *
-	 * @return array
+	 * @param string $field Значение textarea.
+	 *
+	 * @return string[] Непустые строки без пробелов по краям.
 	 */
 	private function textarea_to_array( $field ): array {
+		return array_values(
+			array_filter(
+				array_map( 'trim', (array) preg_split( '/\R/', (string) $field ) ),
+				'strlen'
+			)
+		);
+	}
+
+	/**
+	 * Разбирает список URL из настроек (включения/исключения).
+	 *
+	 * Декодирует HTML-сущности: до 6.0.0 списки сохранялись через wp_kses_post(),
+	 * который превращал «&» в «&amp;», и такие адреса переставали совпадать.
+	 *
+	 * @param string $field Значение textarea со списком URL, по одному на строку.
+	 *
+	 * @return string[] Список URL-префиксов.
+	 */
+	private function url_list_to_array( string $field ): array {
 		return array_map(
-			'trim',
-			(array) explode( PHP_EOL, trim( $field ) )
+			static function ( string $url ): string {
+				return html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			},
+			$this->textarea_to_array( $field )
 		);
 	}
 
@@ -440,8 +776,10 @@ class Frontend {
 		$p    = strpos( $uri, '/' . $this->options->separator . '/' );
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$sep = isset( $_REQUEST[ $this->options->separator ] ) ?
-			sanitize_key( wp_unslash( $_REQUEST[ $this->options->separator ] ) ) :
+		// Значение не чистим здесь: sanitize_key() ломал base64/AES (регистр, «+», «/», «=», «:»)
+		// и сами URL. После декодирования оно проходит sanitize_redirect_url().
+		$sep = isset( $_REQUEST[ $this->options->separator ] ) && is_string( $_REQUEST[ $this->options->separator ] ) ?
+			trim( wp_unslash( $_REQUEST[ $this->options->separator ] ) ) : // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			'';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
@@ -449,6 +787,13 @@ class Frontend {
 			$goto = $sep;
 		} elseif ( false !== $p ) {
 			$goto = substr( $uri, $p + strlen( $this->options->separator ) + 2 );
+
+			// В закодированной ссылке нет «?», поэтому query string добавлен извне
+			// (кеш-плагины, Cloudflare, UTM) и сломает декодирование — отрезаем.
+			// Без кодирования это query string самой внешней ссылки — оставляем.
+			if ( 'none' !== $this->options->link_encoding ) {
+				$goto = explode( '?', $goto, 2 )[0];
+			}
 		}
 
 		$goto = wp_strip_all_tags( $goto );
@@ -467,7 +812,7 @@ class Frontend {
 	 */
 	public function redirect( $url ): void {
 
-		global $wp_query, $wp_rewrite, $hyper_cache_stop;
+		global $wp_query, $hyper_cache_stop;
 
 		// Disable Hyper Cache plugin (http://www.satollo.net/plugins/hyper-cache) from caching this page.
 		$hyper_cache_stop = true;
@@ -488,20 +833,7 @@ class Frontend {
 			header( 'HTTP/1.1 200 OK', true );
 		}
 
-		// Checking for spammer attack, redirect should happen from your own website.
-		if ( $this->options->check_referrer ) {
-			$referer = wp_get_referer();
-
-			if ( $referer && 0 !== stripos( $referer, $this->data->site ) ) {
-				$this->show_referrer_warning();
-			}
-		}
-
 		$url = $this->decode_link( $url );
-
-		if ( ! $wp_rewrite->using_permalinks() ) {
-			$url = urldecode( $url );
-		}
 
 		// Decoded value must be a valid http(s) URL, otherwise it can carry arbitrary HTML.
 		$url = self::sanitize_redirect_url( $url );
@@ -509,6 +841,18 @@ class Frontend {
 		if ( '' === $url ) {
 			wp_safe_redirect( home_url() );
 			exit;
+		}
+
+		// Checking for spammer attack, redirect should happen from your own website.
+		if ( $this->options->check_referrer ) {
+			$referer = wp_get_referer();
+
+			if ( $referer && 0 !== stripos( $referer, $this->data->site ) ) {
+				$this->add_log( $url, 'referrer' );
+				$this->show_referrer_warning();
+
+				return;
+			}
 		}
 
 		$this->add_log( $url );
@@ -654,13 +998,7 @@ class Frontend {
 			'https://codex.wordpress.org/',
 		];
 
-		if ( '' !== $this->options->exclusion_list ) {
-			$exclusion_list = explode( "\r\n", $this->options->exclusion_list );
-
-			foreach ( $exclusion_list as $item ) {
-				$exclude_links[] = $item;
-			}
-		}
+		$exclude_links = array_merge( $exclude_links, $this->url_list_to_array( (string) $this->options->exclusion_list ) );
 
 		if ( is_array( $result ) && count( $result ) > 0 ) {
 			$exclude_links = array_merge( $exclude_links, $result );
@@ -820,7 +1158,7 @@ class Frontend {
 			case 'aes256':
 				$encryption_key = base64_decode( $this->options->encryption_key );
 
-				[ $encrypted, $iv ] = explode( ':', $url );
+				[ $encrypted, $iv ] = array_pad( explode( ':', $url, 2 ), 2, '' );
 
 				if ( 'openssl' === $this->options->encryption ) {
 					$url = (string) openssl_decrypt( $encrypted, 'AES-256-CBC', $encryption_key, 0, base64_decode( $iv ) );
@@ -1002,14 +1340,15 @@ class Frontend {
 	}
 
 	/**
-	 * Adds log record to database.
+	 * Записывает переход в лог.
 	 *
 	 * @since    4.0.0
 	 *
-	 * @param string $url Url.
+	 * @param string $url        URL назначения.
+	 * @param string $restricted Причина блокировки перехода (например, «referrer»); пусто — переход выполнен.
 	 *
 	 * @noinspection PhpUndefinedClassInspection*/
-	public function add_log( $url ): void {
+	public function add_log( $url, string $restricted = '' ): void {
 
 		global $wpdb;
 
@@ -1025,6 +1364,7 @@ class Frontend {
 				'user_agent'    => $this->data->user_agent,
 				'referring_url' => $this->data->referring_url,
 				'ip_address'    => $this->data->client_ip,
+				'restricted'    => '' !== $restricted ? $restricted : null,
 				'date'          => current_time( 'mysql' ),
 			]
 		);
@@ -1063,8 +1403,10 @@ class Frontend {
 	 * Renders the referrer warning page.
 	 */
 	public function show_referrer_warning(): void {
+		$safe_url = $this->get_referrer_warning_url();
+
 		header( 'Content-type: text/html; charset="utf-8"', true );
-		header( 'Refresh: ' . $this->options->redirect_time . '; url=' . get_home_url() );
+		header( 'Refresh: ' . $this->options->redirect_time . '; url=' . $this->encode_header_url( $safe_url ) );
 
 		include_once 'partials/referrer-warning.php';
 	}
@@ -1078,52 +1420,126 @@ class Frontend {
 	 */
 	public function show_redirect_page( $url ): void {
 		$url           = trim( $url );
+		$header_url    = $this->encode_header_url( $url );
 		$redirect_time = absint( $this->options->redirect_time );
 		$masking_type  = trim( $this->options->masking_type );
 
 		header( 'Content-type: text/html; charset="utf-8"', true );
 
+		if ( $this->options->no_referrer ) {
+			// Браузер применяет политику из ответа редиректа и к Location, и к Refresh, и к клику по ссылке на странице.
+			header( 'Referrer-Policy: no-referrer', true );
+		}
+
 		// phpcs:disable WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( $url ) {
 			if ( '301' === $masking_type ) {
-				@header( 'Location: ' . $url, true, 301 );
+				@header( 'Location: ' . $header_url, true, 301 );
 				die;
 			}
 
 			if ( '302' === $masking_type ) {
-				@header( 'Location: ' . $url, true, 302 );
+				@header( 'Location: ' . $header_url, true, 302 );
 				die;
 			}
 
 			if ( '307' === $masking_type ) {
-				@header( 'Location: ' . $url, true, 307 );
+				@header( 'Location: ' . $header_url, true, 307 );
 				die;
 			}
 
 			if ( 'javascript' === $masking_type ) {
-				header( 'Refresh: ' . $redirect_time . '; url=' . $url );
+				header( 'Refresh: ' . $redirect_time . '; url=' . $header_url );
 			}
+
+			$page_body = '';
 
 			if ( $this->options->redirect_page > 0 ) {
 				// Disable page indexing.
 				header( 'X-Robots-Tag: noindex, nofollow', true );
 
-				$page_content = wp_remote_get( get_permalink( $this->options->redirect_page ) );
-
-				if ( $page_content ) {
-					echo preg_replace( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-						'#(https?://)?%linkurl%#i',
-						esc_url( $url ),
-						wp_remote_retrieve_body( $page_content )
-					);
-					die;
-				}
-			} else {
-				include_once 'partials/redirect.php';
+				// При ошибке запроса тело пустое — тогда показываем встроенную страницу.
+				$page_body = wp_remote_retrieve_body( wp_remote_get( get_permalink( $this->options->redirect_page ) ) );
 			}
+
+			if ( '' !== $page_body ) {
+				echo preg_replace( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					'#(https?://)?%linkurl%#i',
+					esc_url( $url ),
+					$page_body
+				);
+				die;
+			}
+
+			include_once 'partials/redirect.php';
 		}
 
 		// phpcs:enable WordPress.PHP.NoSilencedErrors.Discouraged
+	}
+
+	/**
+	 * Дописывает к ссылке UTM-метки из настроек плагина.
+	 *
+	 * Метки, которые уже есть в ссылке, не перезаписываются; якорь (#…) остаётся в конце.
+	 *
+	 * @param string $url Исходный URL внешней ссылки.
+	 *
+	 * @return string URL с добавленными метками (или исходный, если добавлять нечего).
+	 */
+	private function add_utm_params( string $url ): string {
+		$utm = ltrim( trim( (string) $this->options->utm_params ), '?&' );
+
+		if ( '' === $utm ) {
+			return $url;
+		}
+
+		parse_str( $utm, $params );
+
+		$parts = explode( '#', $url, 2 );
+		$query = (string) wp_parse_url( $parts[0], PHP_URL_QUERY );
+
+		parse_str( $query, $existing );
+
+		$params = array_filter( array_diff_key( $params, $existing ), 'is_string' );
+
+		if ( ! $params ) {
+			return $url;
+		}
+
+		$parts[0] .= ( '' === $query ? ( false === strpos( $parts[0], '?' ) ? '?' : '' ) : '&' ) . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+
+		return implode( '#', $parts );
+	}
+
+	/**
+	 * Возвращает адрес, куда отправлять посетителя при подозрительном Referer.
+	 *
+	 * @return string URL из настройки «Redirect blocked visitors to» или главная страница сайта.
+	 */
+	private function get_referrer_warning_url(): string {
+		$url = self::sanitize_redirect_url( (string) $this->options->referrer_warning_url );
+
+		return '' !== $url ? $url : get_home_url();
+	}
+
+	/**
+	 * Процент-кодирует байты URL вне печатного ASCII для HTTP-заголовков.
+	 *
+	 * Браузеры читают байты заголовка Refresh как Latin-1, поэтому UTF-8 символы
+	 * (например, апостроф ’) без кодирования превращаются в мусор.
+	 *
+	 * @param string $url URL для редиректа.
+	 *
+	 * @return string URL, безопасный для Location/Refresh.
+	 */
+	private function encode_header_url( string $url ): string {
+		return (string) preg_replace_callback(
+			'/[^\x21-\x7e]/',
+			static function ( array $m ): string {
+				return rawurlencode( $m[0] );
+			},
+			$url
+		);
 	}
 
 	/**

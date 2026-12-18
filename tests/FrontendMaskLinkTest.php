@@ -86,7 +86,7 @@ final class FrontendMaskLinkTest extends FrontendTestCase {
 
 		$out = $frontend->mask_link( $this->link_matches( 'https://ext.com' ) );
 
-		$this->assertStringContainsString( 'rel="nofollow"', $out );
+		$this->assertStringContainsString( 'rel="noopener nofollow"', $out );
 		$this->assertStringContainsString( 'target="_blank"', $out );
 	}
 

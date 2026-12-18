@@ -30,7 +30,7 @@
 		);
 		echo (
 			esc_html( $message ) .
-			'<a href="' . esc_url( get_home_url() ) . '">' .
+			'<a href="' . esc_url( $safe_url ) . '">' .
 			esc_html__( 'safe web site.', $this->plugin_name ) .
 			'</a>'
 		);

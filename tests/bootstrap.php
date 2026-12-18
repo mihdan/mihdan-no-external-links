@@ -12,6 +12,14 @@ declare( strict_types=1 );
 
 require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 
+// HTML API из ядра WordPress (dev-зависимость johnpbloch/wordpress-core) — Frontend разбирает ссылки через WP_HTML_Tag_Processor.
+$wp_includes = dirname( __DIR__ ) . '/vendor/johnpbloch/wordpress-core/wp-includes';
+require_once $wp_includes . '/class-wp-token-map.php';
+require_once $wp_includes . '/html-api/html5-named-character-references.php';
+foreach ( [ 'span', 'text-replacement', 'attribute-token', 'decoder', 'tag-processor' ] as $html_api_class ) {
+	require_once $wp_includes . '/html-api/class-wp-html-' . $html_api_class . '.php';
+}
+
 // The plugin has no autoloader; classes are loaded via require_once at runtime.
 require_once dirname( __DIR__ ) . '/public/Frontend.php';
 
