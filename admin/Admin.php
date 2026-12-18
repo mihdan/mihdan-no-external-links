@@ -698,6 +698,14 @@ class Admin {
 
 		register_setting(
 			$this->plugin_name . '-settings-advanced',
+			$this->options_prefix . 'no_referrer',
+			[
+				'sanitize_callback' => 'intval',
+			]
+		);
+
+		register_setting(
+			$this->plugin_name . '-settings-advanced',
 			$this->options_prefix . 'anonymous_link_provider',
 			[
 				'sanitize_callback' => 'sanitize_text_field',
@@ -1566,6 +1574,19 @@ class Admin {
 					<?php echo $this->options->anonymize_links ? '' : 'readonly'; ?> />
 				<code>https://www.example.com</code>
 			</label>
+			<br>
+			<label>
+				<input
+					type="checkbox"
+					name="<?php echo esc_attr( $this->options_prefix . 'no_referrer' ); ?>"
+					id="<?php echo esc_attr( $this->options_prefix . 'no_referrer' ); ?>"
+					value="1"
+					<?php checked( $this->options->no_referrer ); ?> />
+				<?php esc_html_e( 'Do not pass Referer to the target site', $this->plugin_name ); ?>
+			</label>
+			<p class="description">
+				<?php esc_html_e( 'Sends the Referrer-Policy: no-referrer header on redirect, so the target site does not see where the visitor came from.', $this->plugin_name ); ?>
+			</p>
 		</fieldset>
 		<?php
 	}

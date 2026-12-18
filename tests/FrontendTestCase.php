@@ -74,6 +74,7 @@ abstract class FrontendTestCase extends TestCase {
 			'links_to_text'         => false,
 			'debug_mode'            => false,
 			'anonymize_links'       => false,
+			'no_referrer'           => false,
 			'anonymous_link_provider' => 'https://href.li/?',
 			'bot_targeting'         => 'all',
 			'bots_selector'         => [],

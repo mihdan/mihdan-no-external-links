@@ -327,6 +327,7 @@ class Main {
 			'debug_mode'              => false,
 			'anonymize_links'         => false,
 			'anonymous_link_provider' => 'https://href.li/?',
+			'no_referrer'             => false,
 			'bot_targeting'           => 'all',
 			'bots_selector'           => [],
 			'check_referrer'          => true,

@@ -1248,6 +1248,11 @@ class Frontend {
 
 		header( 'Content-type: text/html; charset="utf-8"', true );
 
+		if ( $this->options->no_referrer ) {
+			// Браузер применяет политику из ответа редиректа и к Location, и к Refresh, и к клику по ссылке на странице.
+			header( 'Referrer-Policy: no-referrer', true );
+		}
+
 		// phpcs:disable WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( $url ) {
 			if ( '301' === $masking_type ) {
