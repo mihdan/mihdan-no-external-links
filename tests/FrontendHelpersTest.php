@@ -70,7 +70,8 @@ final class FrontendHelpersTest extends FrontendTestCase {
 	public function test_textarea_to_array_empty_string(): void {
 		$frontend = $this->make_frontend();
 
-		$this->assertSame( [ '' ], $this->call_private( $frontend, 'textarea_to_array', [ '' ] ) );
+		$this->assertSame( [], $this->call_private( $frontend, 'textarea_to_array', [ '' ] ) );
+		$this->assertSame( [], $this->call_private( $frontend, 'textarea_to_array', [ " \r\n \n" ] ) );
 	}
 
 	public function test_get_domain_from_url_returns_host(): void {

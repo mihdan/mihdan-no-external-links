@@ -1119,7 +1119,7 @@ class Admin {
 			$this->plugin_name . '-settings-include-exclude',
 			$this->options_prefix . 'inclusion_list',
 			[
-				'sanitize_callback' => 'wp_kses_post',
+				'sanitize_callback' => [ $this, 'sanitize_url_list' ],
 			]
 		);
 
@@ -1141,7 +1141,7 @@ class Admin {
 			$this->plugin_name . '-settings-include-exclude',
 			$this->options_prefix . 'exclusion_list',
 			[
-				'sanitize_callback' => 'wp_kses_post',
+				'sanitize_callback' => [ $this, 'sanitize_url_list' ],
 			]
 		);
 
@@ -2442,5 +2442,22 @@ class Admin {
 	 */
 	public function sanitize_text_array_deep( array $arr ): array {
 		return array_map( 'sanitize_text_field', $arr );
+	}
+
+	/**
+	 * Очищает список URL (по одному на строку) перед сохранением.
+	 *
+	 * В отличие от wp_kses_post() не кодирует «&» в «&amp;», убирает теги,
+	 * пробелы по краям и пустые строки.
+	 *
+	 * @param mixed $value Значение textarea.
+	 *
+	 * @return string Строки, соединённые через \r\n.
+	 */
+	public function sanitize_url_list( $value ): string {
+		$lines = preg_split( '/\R/', is_string( $value ) ? $value : '' );
+		$lines = array_filter( array_map( 'trim', array_map( 'wp_strip_all_tags', (array) $lines ) ), 'strlen' );
+
+		return implode( "\r\n", $lines );
 	}
 }

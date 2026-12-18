@@ -521,31 +521,32 @@ class Frontend {
 			return '<a href="' . esc_attr( $href ) . '"' . ( '' !== $attributes ? ' ' . $attributes : '' ) . '>' . $matches[4] . '</a>';
 		}
 
-		if ( '' !== $this->options->inclusion_list ) {
-			$inclusion_list = explode( "\r\n", $this->options->inclusion_list );
+		// Исключения проверяются всегда, в том числе при заданном списке включений.
+		$this->debug_info( 'Checking link "' . $href . '" VS exclusion list {' . var_export( $this->exclusion_list, 1 ) . '}' );
 
-			foreach ( $inclusion_list as $inclusion_url ) {
-				if ( strpos( $href, $inclusion_url ) === 0 ) {
-					return $this->mask_link( $matches );
-				}
+		foreach ( $this->exclusion_list as $exclusion_url ) {
+			if ( stripos( $href, $exclusion_url ) === 0 ) {
+				$this->debug_info( 'In exclusion list (' . $exclusion_url . '), not masking...' );
+
+				return $matches[0];
 			}
-		} else {
-			$this->debug_info( 'Checking link "' . $href . '" VS exclusion list {' . var_export( $this->exclusion_list, 1 ) . '}' );
+		}
 
-			foreach ( $this->exclusion_list as $exclusion_url ) {
-				if ( stripos( $href, $exclusion_url ) === 0 ) {
-					$this->debug_info( 'In exclusion list (' . $exclusion_url . '), not masking...' );
+		// phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_var_export
 
-					return $matches[0];
-				}
-			}
+		$inclusion_list = $this->url_list_to_array( (string) $this->options->inclusion_list );
 
+		if ( ! $inclusion_list ) {
 			$this->debug_info( 'Not in exclusion list, masking...' );
 
 			return $this->mask_link( $matches );
 		}
 
-		// phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_var_export
+		foreach ( $inclusion_list as $inclusion_url ) {
+			if ( stripos( $href, $inclusion_url ) === 0 ) {
+				return $this->mask_link( $matches );
+			}
+		}
 
 		return $matches[0];
 	}
@@ -680,16 +681,40 @@ class Frontend {
 	}
 
 	/**
-	 * Convert textarea value to PHP array.
+	 * Разбивает значение textarea на непустые строки.
 	 *
-	 * @param string $field Textarea value.
+	 * Понимает любые переводы строк (\r\n, \n, \r) и обрезает пробелы, поэтому
+	 * пустая строка или хвостовой пробел не превращаются в «совпадает со всем».
 	 *
-	 * @return array
+	 * @param string $field Значение textarea.
+	 *
+	 * @return string[] Непустые строки без пробелов по краям.
 	 */
 	private function textarea_to_array( $field ): array {
+		return array_values(
+			array_filter(
+				array_map( 'trim', (array) preg_split( '/\R/', (string) $field ) ),
+				'strlen'
+			)
+		);
+	}
+
+	/**
+	 * Разбирает список URL из настроек (включения/исключения).
+	 *
+	 * Декодирует HTML-сущности: до 6.0.0 списки сохранялись через wp_kses_post(),
+	 * который превращал «&» в «&amp;», и такие адреса переставали совпадать.
+	 *
+	 * @param string $field Значение textarea со списком URL, по одному на строку.
+	 *
+	 * @return string[] Список URL-префиксов.
+	 */
+	private function url_list_to_array( string $field ): array {
 		return array_map(
-			'trim',
-			(array) explode( PHP_EOL, trim( $field ) )
+			static function ( string $url ): string {
+				return html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			},
+			$this->textarea_to_array( $field )
 		);
 	}
 
@@ -937,13 +962,7 @@ class Frontend {
 			'https://codex.wordpress.org/',
 		];
 
-		if ( '' !== $this->options->exclusion_list ) {
-			$exclusion_list = explode( "\r\n", $this->options->exclusion_list );
-
-			foreach ( $exclusion_list as $item ) {
-				$exclude_links[] = $item;
-			}
-		}
+		$exclude_links = array_merge( $exclude_links, $this->url_list_to_array( (string) $this->options->exclusion_list ) );
 
 		if ( is_array( $result ) && count( $result ) > 0 ) {
 			$exclude_links = array_merge( $exclude_links, $result );
