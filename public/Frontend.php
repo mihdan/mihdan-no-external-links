@@ -1274,23 +1274,26 @@ class Frontend {
 				header( 'Refresh: ' . $redirect_time . '; url=' . $header_url );
 			}
 
+			$page_body = '';
+
 			if ( $this->options->redirect_page > 0 ) {
 				// Disable page indexing.
 				header( 'X-Robots-Tag: noindex, nofollow', true );
 
-				$page_content = wp_remote_get( get_permalink( $this->options->redirect_page ) );
-
-				if ( $page_content ) {
-					echo preg_replace( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-						'#(https?://)?%linkurl%#i',
-						esc_url( $url ),
-						wp_remote_retrieve_body( $page_content )
-					);
-					die;
-				}
-			} else {
-				include_once 'partials/redirect.php';
+				// При ошибке запроса тело пустое — тогда показываем встроенную страницу.
+				$page_body = wp_remote_retrieve_body( wp_remote_get( get_permalink( $this->options->redirect_page ) ) );
 			}
+
+			if ( '' !== $page_body ) {
+				echo preg_replace( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					'#(https?://)?%linkurl%#i',
+					esc_url( $url ),
+					$page_body
+				);
+				die;
+			}
+
+			include_once 'partials/redirect.php';
 		}
 
 		// phpcs:enable WordPress.PHP.NoSilencedErrors.Discouraged
