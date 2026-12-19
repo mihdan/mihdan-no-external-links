@@ -651,7 +651,7 @@ class Admin {
 			$this->plugin_name . '-settings-seo-hide',
 			$this->options_prefix . 'seo_hide_exclude_list',
 			[
-				'sanitize_callback' => [ $this, 'wp_kses_post' ],
+				'sanitize_callback' => 'wp_kses_post',
 			]
 		);
 
@@ -2434,14 +2434,17 @@ class Admin {
 	}
 
 	/**
-	 * Sanitizes an array of strings from user input or from the database.
+	 * Очищает массив строк из пользовательского ввода или из БД.
 	 *
-	 * @param array $arr Array to sanitize.
+	 * Принимает любое значение: если в мультиселекте ничего не выбрано или он отключён,
+	 * поле не отправляется, и WordPress передаёт сюда null — это не должно ронять сохранение.
 	 *
-	 * @return array
+	 * @param mixed $arr Массив строк, null или пустая строка.
+	 *
+	 * @return array Массив очищенных строк (пустой, если значения нет).
 	 */
-	public function sanitize_text_array_deep( array $arr ): array {
-		return array_map( 'sanitize_text_field', $arr );
+	public function sanitize_text_array_deep( $arr ): array {
+		return array_map( 'sanitize_text_field', (array) $arr );
 	}
 
 	/**
