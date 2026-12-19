@@ -70,6 +70,20 @@ final class FrontendMaskLinkTest extends FrontendTestCase {
 		$this->assertStringContainsString( 'href="https://example.test/goto/https://ext.com"', $out );
 	}
 
+	public function test_masking_with_permalinks_moves_links_with_file_extension_to_query(): void {
+		$this->set_rewrite( true );
+		$frontend = $this->make_frontend( [ 'nofollow' => false, 'target_blank' => false ] );
+
+		$url = 'https://ext.com/news-75983.php?id=1';
+		$out = $frontend->mask_link( $this->link_matches( $url ) );
+
+		$this->assertStringContainsString( 'href="https://example.test/goto/?goto=' . rawurlencode( $url ) . '"', $out );
+
+		// Домен без пути (.com) — не расширение файла, ссылка остаётся в пути.
+		$out = $frontend->mask_link( $this->link_matches( 'https://ext.com' ) );
+		$this->assertStringContainsString( 'href="https://example.test/goto/https://ext.com"', $out );
+	}
+
 	public function test_masking_without_permalinks_uses_query_and_encodes(): void {
 		$this->set_rewrite( false );
 		$frontend = $this->make_frontend( [ 'nofollow' => false, 'target_blank' => false ] );

@@ -690,6 +690,12 @@ class Frontend {
 
 			if ( ! $wp_rewrite->using_permalinks() ) {
 				$url = rawurlencode( $url );
+			} elseif ( preg_match( '#^[a-z][a-z0-9+.-]*://[^/?\#]+/[^?\#]*\.[a-z0-9]+(?:[?\#]|$)#i', $url ) ) {
+				// Путь вида /goto/https://site/page.php веб-сервер (nginx и т.п.) по расширению
+				// отдаёт PHP-FPM или статике, и запрос не доходит до WordPress («File not found.»).
+				// Передаём такую ссылку в query string: /goto/?goto=..., robots.txt её тоже закрывает.
+				$separator .= '?' . $this->options->separator . '=';
+				$url        = rawurlencode( $url );
 			}
 
 			$url = trim( $this->data->site, '/' ) . '/' . $separator . $url;
