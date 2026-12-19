@@ -4,7 +4,7 @@ Contributors: mihdan, kaggdesign
 Tags: seo, seo-hide, links, posts, comments
 Requires at least: 6.5
 Tested up to: 7.2
-Stable tag: 6.0.1
+Stable tag: 6.0.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -87,6 +87,10 @@ When reporting a vulnerability, please include as much information as possible t
 We will review your report and respond as quickly as possible.
 
 == Changelog ==
+
+= 6.0.2 (19.12.2026) =
+* Fixed a critical error when saving the Advanced and SEO hide settings tabs
+* Fixed masked links to pages with a file extension (e.g. .php) returning "File not found." on some servers
 
 = 6.0.1 (19.12.2026) =
 * Fixed checkboxes and radio buttons on the settings page not showing their selected state in WordPress 7
